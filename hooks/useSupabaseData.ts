@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabase';
+import { getSupabaseClient, isSupabaseConfigured, getAdminUsersApiUrl } from '../lib/supabase';
 import { sendCorporateEmail } from '../lib/email';
 import {
   CMSService,
@@ -2274,28 +2274,23 @@ export const useAdminUsers = () => {
   const saveUser = async (userData: Partial<AdminUser> & { email: string; full_name: string; role: AdminRole; password?: string }) => {
     let savedRecord: AdminUser | null = null;
 
-    // Try secure serverless API first (handles Supabase Auth + admin_users table)
-    try {
-      const isCreate = !userData.id;
-      const res = await fetch('/api/admin-users', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: isCreate ? 'create' : 'update',
-          userData,
-          password: userData.password
-        })
-      });
+    // Call Hostinger native Admin Users API (handles bcrypt password hashing + MariaDB admin_users table)
+    const isCreate = !userData.id;
+    const res = await fetch(getAdminUsersApiUrl(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: isCreate ? 'create' : 'update',
+        userData,
+        password: userData.password
+      })
+    });
 
-      if (res.ok) {
-        const data = await res.json();
-        if (data.success && data.user) {
-          savedRecord = data.user;
-        }
-      }
-    } catch (apiErr) {
-      console.warn('API /api/admin-users call notice:', apiErr);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success || !data.user) {
+      throw new Error(data?.error || 'Failed to save administrator account.');
     }
+    savedRecord = data.user;
 
     const updated: AdminUser = savedRecord || {
       id: (userData.id && isValidUUID(userData.id)) ? userData.id : generateUUID(),
@@ -2335,14 +2330,14 @@ export const useAdminUsers = () => {
     const all = getStoredAdminUsers();
     const target = all.find(u => u.id === id);
 
-    try {
-      await fetch('/api/admin-users', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'delete', id, email: target?.email })
-      });
-    } catch (err) {
-      console.warn('API /api/admin-users delete notice:', err);
+    const res = await fetch(getAdminUsersApiUrl(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'delete', id, email: target?.email })
+    });
+    const delJson = await res.json().catch(() => ({}));
+    if (!res.ok || delJson?.success === false) {
+      throw new Error(delJson?.error || 'Failed to delete user.');
     }
 
     const client = getSupabaseClient();

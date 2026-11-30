@@ -27,9 +27,14 @@ interface AdminUsersProps {
 
 const ROLE_PERMISSIONS: Record<AdminRole, { title: string; description: string; badges: string[] }> = {
   'Super Admin': {
-    title: 'Administrator (Super Admin)',
-    description: 'Full unrestricted system authority across all PIGL database tables, user management, and cloud storage.',
-    badges: ['Manage Admins', 'Services CMS', 'Blog CMS', 'Hero Sliders', 'Inquiries Desk', 'Media Storage', 'System Settings', 'Campaigns & Leads']
+    title: 'Super Admin (Unrestricted Authority)',
+    description: 'Full unrestricted system authority across all PIGL database tables, user & role management, system settings, navigation, and destructive delete actions.',
+    badges: ['Manage Admins', 'System Settings', 'Delete & Reset Rights', 'Careers & HR', 'Services & Blog', 'Inquiries & Vendors', 'Campaigns & Leads']
+  },
+  'Admin': {
+    title: 'Admin (Operations & Management)',
+    description: 'Full operational access to Careers, Inquiries, Vendors, Campaigns, Blog, Services, Projects, Teams, and Media — without Super Admin controls (User Management, System Settings, SEO/Navigation) or destructive delete permissions.',
+    badges: ['Careers & Shortlisting', 'Inquiries & Vendors', 'Campaigns & Leads', 'Content & Media', 'No Delete Rights', 'No System Settings']
   },
   'Campaign Manager': {
     title: 'Campaign Officer / Manager (Dedicated Event & Lead Desk)',
@@ -38,7 +43,7 @@ const ROLE_PERMISSIONS: Record<AdminRole, { title: string; description: string; 
   },
   'Content Editor': {
     title: 'Content Administrator (Content Editor)',
-    description: 'Can manage, draft, edit, and publish Services, Technical Articles, Case Studies, Homepage Sliders, and upload Media.',
+    description: 'Can manage, draft, edit, and publish Services, Technical Articles, Case Studies, Homepage Sliders, and upload Media without delete or system settings rights.',
     badges: ['Services CMS', 'Blog CMS', 'Hero Sliders', 'Media Storage']
   },
   'Inquiries Manager': {
@@ -66,7 +71,7 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
   const [editingUser, setEditingUser] = useState<AdminUser | null>(null);
   const [email, setEmail] = useState('');
   const [fullName, setFullName] = useState('');
-  const [role, setRole] = useState<AdminRole>('Content Editor');
+  const [role, setRole] = useState<AdminRole>('Admin');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);

@@ -196,15 +196,26 @@ const AdminSidebar: React.FC<AdminSidebarProps> = ({
     }
   }, [mobileOpen]);
 
+  const isSuperAdmin = user?.role === 'Super Admin';
   const isCampaignManager = user?.role === 'Campaign Manager';
+  const SUPER_ADMIN_ONLY_TABS = new Set(['settings', 'seo', 'users', 'navigation', 'page-headers']);
 
-  // Role-based navigation: Campaign Managers are strictly isolated to the Campaign & Lead Capture module
-  const visibleNavGroups = navGroups.filter(group => {
-    if (isCampaignManager) {
-      return group.id === 'campaign-engagement';
-    }
-    return true;
-  });
+  // Role-based navigation:
+  // - Campaign Managers are isolated to the Campaign & Lead Capture module
+  // - Non-Super Admins (including 'Admin') do not see Super Admin settings, User Management, SEO, or Navigation/Headers
+  const visibleNavGroups = navGroups
+    .filter(group => {
+      if (isCampaignManager) return group.id === 'campaign-engagement';
+      if (!isSuperAdmin && group.id === 'settings') return false;
+      return true;
+    })
+    .map(group => ({
+      ...group,
+      items: isSuperAdmin
+        ? group.items
+        : group.items.filter(item => !SUPER_ADMIN_ONLY_TABS.has(item.id)),
+    }))
+    .filter(group => group.items.length > 0);
 
   const sidebarContent = (
     <div

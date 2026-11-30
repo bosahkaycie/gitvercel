@@ -28,6 +28,16 @@ function getUploadApiUrl(): string {
   return `${PROD_ORIGIN}/api/upload.php`;
 }
 
+export function getAdminUsersApiUrl(): string {
+  if (typeof window !== 'undefined') {
+    const host = window.location.hostname;
+    if (host === 'polarisigl.com' || host === 'www.polarisigl.com') {
+      return '/api/admin-users.php';
+    }
+  }
+  return `${PROD_ORIGIN}/api/admin-users.php`;
+}
+
 type DbResult<T = any> = {
   data: T | null;
   error: { message: string; code?: string } | null;
@@ -276,11 +286,74 @@ function createHostingerDbClient() {
       async getSession() {
         return { data: { session: null }, error: null };
       },
-      async signInWithPassword(_creds: { email: string; password: string }) {
-        // Admin auth is handled directly via Hostinger admin_users & local portal session
-        return { data: { user: null, session: null }, error: { message: 'Use Hostinger portal auth' } };
+      async signInWithPassword(creds: { email: string; password: string }) {
+        try {
+          const res = await fetch(getAdminUsersApiUrl(), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: JSON.stringify({
+              action: 'login',
+              email: creds.email,
+              password: creds.password,
+            }),
+          });
+          const json = await res.json();
+          if (!res.ok || !json?.success || !json?.user) {
+            return {
+              data: { user: null, session: null },
+              error: { message: json?.error || 'Invalid corporate email or password.' },
+            };
+          }
+          const u = json.user;
+          return {
+            data: {
+              user: {
+                id: u.id,
+                email: u.email,
+                user_metadata: {
+                  name: u.full_name,
+                  full_name: u.full_name,
+                  role: u.role,
+                  avatar_url: u.avatar_url,
+                  job_title: u.job_title,
+                  phone: u.phone,
+                  bio: u.bio,
+                },
+              },
+              session: { user: u },
+            },
+            error: null,
+          };
+        } catch (err: any) {
+          return {
+            data: { user: null, session: null },
+            error: { message: err?.message || 'Unable to reach Hostinger authentication service.' },
+          };
+        }
       },
-      async updateUser(_attrs: any) {
+      async updateUser(attrs: any) {
+        if (attrs?.password) {
+          try {
+            let email = attrs?.email || '';
+            if (!email && typeof window !== 'undefined') {
+              const saved = localStorage.getItem('pigl_admin_user_session');
+              if (saved) email = JSON.parse(saved)?.email || '';
+            }
+            if (email) {
+              const res = await fetch(getAdminUsersApiUrl(), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                body: JSON.stringify({ action: 'update_password', email, password: attrs.password }),
+              });
+              const json = await res.json();
+              if (!res.ok || !json?.success) {
+                return { data: { user: null }, error: { message: json?.error || 'Password update failed' } };
+              }
+            }
+          } catch (err: any) {
+            return { data: { user: null }, error: { message: err?.message || 'Password update failed' } };
+          }
+        }
         return { data: { user: null }, error: null };
       },
       async signOut() {

@@ -50,7 +50,18 @@ import AdminNotificationCenter from '../../components/admin/AdminNotificationCen
 
 const AdminLayout: React.FC = () => {
   const { user, loading: authLoading, isAuthenticated, login, logout, updateProfile, updatePassword } = useAdminAuth();
+  const isSuperAdmin = user?.role === 'Super Admin';
   const isCampaignManager = user?.role === 'Campaign Manager';
+
+  const guardSuperAdminDelete = <T extends (...args: any[]) => Promise<any>>(fn: T, actionLabel: string) => {
+    return (async (...args: Parameters<T>) => {
+      if (!isSuperAdmin) {
+        alert(`Permission Denied: "${actionLabel}" is restricted to Super Administrators.`);
+        return;
+      }
+      return fn(...args);
+    }) as T;
+  };
 
   const CAMPAIGN_ALLOWED_TABS = [
     'campaign-manager',
@@ -442,7 +453,7 @@ const AdminLayout: React.FC = () => {
             testimonials={testimonials}
             loading={testimonialsLoading}
             onSave={handleSaveTestimonialWithLog}
-            onDelete={handleDeleteTestimonialWithLog}
+            onDelete={guardSuperAdminDelete(handleDeleteTestimonialWithLog, 'Delete Testimonial')}
             theme={theme}
           />
         );
@@ -452,7 +463,7 @@ const AdminLayout: React.FC = () => {
             teamMembers={teamMembers}
             loading={teamLoading}
             onSave={handleSaveTeamMemberWithLog}
-            onDelete={handleDeleteTeamMemberWithLog}
+            onDelete={guardSuperAdminDelete(handleDeleteTeamMemberWithLog, 'Delete Team Member')}
             onImport={handleImportTeamMembersWithLog}
             theme={theme}
           />
@@ -463,7 +474,7 @@ const AdminLayout: React.FC = () => {
             vendors={vendors}
             loading={vendorsLoading}
             onReview={handleReviewVendorWithLog}
-            onDelete={handleDeleteVendorWithLog}
+            onDelete={guardSuperAdminDelete(handleDeleteVendorWithLog, 'Delete Vendor Application')}
             theme={theme}
           />
         );
@@ -473,14 +484,15 @@ const AdminLayout: React.FC = () => {
             jobs={jobs}
             jobsLoading={jobsLoading}
             onSaveJob={saveJob}
-            onDeleteJob={deleteJob}
+            onDeleteJob={guardSuperAdminDelete(deleteJob, 'Delete Job Opening')}
             applications={applications}
             appsLoading={appsLoading}
             onRefreshApplications={reloadApplications}
             onUpdateApplicationStatus={updateApplicationStatus}
-            onDeleteApplication={deleteApplication}
+            onDeleteApplication={guardSuperAdminDelete(deleteApplication, 'Delete Candidate Application')}
             onBulkUpdateApplicationStatus={bulkUpdateApplicationStatus}
-            onBulkDeleteApplications={bulkDeleteApplications}
+            onBulkDeleteApplications={guardSuperAdminDelete(bulkDeleteApplications, 'Bulk Delete Applications')}
+            canDelete={isSuperAdmin}
             theme={theme}
           />
         );
@@ -490,7 +502,7 @@ const AdminLayout: React.FC = () => {
             inquiries={inquiries}
             loading={inquiriesLoading}
             onUpdateStatus={updateInquiryStatus}
-            onDelete={deleteInquiry}
+            onDelete={guardSuperAdminDelete(deleteInquiry, 'Delete Inquiry')}
             theme={theme}
           />
         );
@@ -500,7 +512,7 @@ const AdminLayout: React.FC = () => {
             posts={posts}
             loading={blogsLoading}
             onSave={handleSaveBlogWithLog}
-            onDelete={handleDeleteBlogWithLog}
+            onDelete={guardSuperAdminDelete(handleDeleteBlogWithLog, 'Delete Blog Post')}
             theme={theme}
           />
         );
@@ -510,8 +522,8 @@ const AdminLayout: React.FC = () => {
             sliders={sliders}
             loading={slidersLoading}
             onSave={saveSlider}
-            onDelete={deleteSlider}
-            onReset={resetSliders}
+            onDelete={guardSuperAdminDelete(deleteSlider, 'Delete Homepage Slider')}
+            onReset={guardSuperAdminDelete(resetSliders, 'Reset Homepage Sliders')}
             theme={theme}
           />
         );
@@ -521,16 +533,39 @@ const AdminLayout: React.FC = () => {
             videos={videos}
             loading={videosLoading}
             onSave={handleSaveVideoWithLog}
-            onDelete={handleDeleteVideoWithLog}
+            onDelete={guardSuperAdminDelete(handleDeleteVideoWithLog, 'Delete Video')}
             theme={theme}
           />
         );
       case 'navigation':
-        return <AdminNavigation theme={theme} initialTab="header" />;
       case 'page-headers':
-        return <AdminPageHeaders theme={theme} />;
       case 'seo':
-        return <AdminNavigation theme={theme} initialTab="pages" />;
+      case 'corporate-profile':
+      case 'settings':
+        if (!isSuperAdmin) {
+          return (
+            <div className="p-8 text-center max-w-md mx-auto my-12 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
+              <div className="w-12 h-12 bg-amber-100 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400 rounded-xl flex items-center justify-center mx-auto mb-4">
+                <IconShield className="w-6 h-6" />
+              </div>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white mb-2">Super Admin Access Required</h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mb-5 leading-relaxed">
+                System settings, navigation structure, SEO configuration, and page headers are restricted to Super Administrators.
+              </p>
+              <button
+                onClick={() => handleTabChange(isCampaignManager ? 'campaign-overview' : 'dashboard')}
+                className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition-all cursor-pointer"
+              >
+                Return to Dashboard
+              </button>
+            </div>
+          );
+        }
+        if (currentTab === 'navigation') return <AdminNavigation theme={theme} initialTab="header" />;
+        if (currentTab === 'page-headers') return <AdminPageHeaders theme={theme} />;
+        if (currentTab === 'seo') return <AdminNavigation theme={theme} initialTab="pages" />;
+        if (currentTab === 'corporate-profile') return <AdminSettings theme={theme} initialTab="profile" />;
+        return <AdminSettings theme={theme} initialTab="smtp" />;
       case 'profile':
         return (
           <AdminProfile
@@ -612,10 +647,6 @@ const AdminLayout: React.FC = () => {
             onNavigateTab={handleTabChange}
           />
         );
-      case 'corporate-profile':
-        return <AdminSettings theme={theme} initialTab="profile" />;
-      case 'settings':
-        return <AdminSettings theme={theme} initialTab="smtp" />;
       default:
         return (
           <AdminDashboard

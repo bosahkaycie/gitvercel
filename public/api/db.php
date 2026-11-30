@@ -210,6 +210,8 @@ function uuidv4() {
 
 function hydrate_row($row, $meta) {
     if (!is_array($row)) return $row;
+    // Never expose bcrypt password hashes in generic DB selects
+    unset($row['password_hash']);
     $jsonCols = $meta['jsonCols'] ?? [];
     $boolCols = $meta['boolCols'] ?? [];
     $intCols  = $meta['intCols'] ?? [];

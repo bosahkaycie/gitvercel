@@ -52,6 +52,7 @@ interface AdminCareersProps {
   onBulkDeleteApplications?: (ids: string[]) => Promise<any>;
   onSaveJob: (job: Partial<JobOpening> & { title: string; department: string }) => Promise<any>;
   onDeleteJob: (id: string) => Promise<any>;
+  canDelete?: boolean;
   theme?: 'light' | 'dark';
 }
 
@@ -70,6 +71,7 @@ const AdminCareers: React.FC<AdminCareersProps> = ({
   onBulkDeleteApplications,
   onSaveJob,
   onDeleteJob,
+  canDelete = true,
   theme = 'light'
 }) => {
   const [activeTab, setActiveTab] = useState<'applications' | 'openings'>('applications');
@@ -1269,20 +1271,22 @@ const AdminCareers: React.FC<AdminCareersProps> = ({
                   <option value="new">New</option>
                 </select>
 
-                <button
-                  type="button"
-                  disabled={isBulkUpdating}
-                  onClick={() => setIsBulkDeleteModalOpen(true)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold border flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 ${
-                    isDark
-                      ? 'bg-rose-950/50 hover:bg-rose-900/60 text-rose-300 border-rose-800/70'
-                      : 'bg-white hover:bg-rose-50 text-rose-600 border-rose-200'
-                  }`}
-                  title="Delete selected candidates"
-                >
-                  <IconTrash className="w-3.5 h-3.5" />
-                  <span>Delete</span>
-                </button>
+                {canDelete && (
+                  <button
+                    type="button"
+                    disabled={isBulkUpdating}
+                    onClick={() => setIsBulkDeleteModalOpen(true)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 ${
+                      isDark
+                        ? 'bg-rose-950/50 hover:bg-rose-900/60 text-rose-300 border-rose-800/70'
+                        : 'bg-white hover:bg-rose-50 text-rose-600 border-rose-200'
+                    }`}
+                    title="Delete selected candidates"
+                  >
+                    <IconTrash className="w-3.5 h-3.5" />
+                    <span>Delete</span>
+                  </button>
+                )}
               </div>
             </div>
           )}
