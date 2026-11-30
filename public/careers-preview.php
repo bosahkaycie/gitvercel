@@ -219,32 +219,14 @@ if (file_exists($cacheFile) && (time() - filemtime($cacheFile) < 120)) {
     }
 }
 
-// 5. Query Supabase REST API if not in cache
+// 5. Query Hostinger MariaDB if not in cache
 if (!$job) {
-    $supabaseUrl = getenv('VITE_SUPABASE_URL') ?: 'https://jbldpfvceacfonkzzhig.supabase.co';
-    $supabaseKey = getenv('SUPABASE_SERVICE_ROLE_KEY') ?: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpibGRwZnZjZWFjZm9ua3p6aGlnIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5MzcwNDQzOSwiZXhwIjoyMTA5MjgwNDM5fQ.-QdwJyGzzER_sLPqPCNIm3nSMYeJ1hHRCkBcFIN_NPk';
-    $apiUrl = rtrim($supabaseUrl, '/') . '/rest/v1/job_openings?id=eq.' . urlencode($jobId) . '&select=id,title,department,location,type,experience_level,description,status&limit=1';
-
-    $ch = curl_init();
-    curl_setopt($ch, CURLOPT_URL, $apiUrl);
-    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-    curl_setopt($ch, CURLOPT_TIMEOUT, 3);
-    curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 2);
-    curl_setopt($ch, CURLOPT_HTTPHEADER, [
-        'apikey: ' . $supabaseKey,
-        'Authorization: Bearer ' . $supabaseKey,
-        'Accept: application/json'
-    ]);
-
-    $response = curl_exec($ch);
-    $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
-
-    if ($httpCode === 200 && !empty($response)) {
-        $data = json_decode($response, true);
-        if (is_array($data) && count($data) > 0) {
-            $rawJob = $data[0];
-            // Extract image from description comment if present
+    try {
+        require_once __DIR__ . '/api/_hostinger_helper.php';
+        $stmt = pigl_pdo()->prepare("SELECT id,title,department,location,type,experience_level,description,status FROM `job_openings` WHERE `id` = ? LIMIT 1");
+        $stmt->execute([$jobId]);
+        $rawJob = $stmt->fetch();
+        if ($rawJob) {
             $imageUrl = '';
             if (!empty($rawJob['description']) && preg_match('/<!--\s*pigl_job_image:\s*([^\s>]+)\s*-->/', $rawJob['description'], $imgMatch)) {
                 $imageUrl = $imgMatch[1];
@@ -262,6 +244,8 @@ if (!$job) {
             ];
             @file_put_contents($cacheFile, json_encode($job));
         }
+    } catch (Throwable $e) {
+        // fallback below
     }
 }
 

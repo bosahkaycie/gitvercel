@@ -1,23 +1,17 @@
 <?php
 /**
  * Polaris Integrated & GeoSolutions (PIGL)
- * Production Site Settings API Handler for Hostinger
+ * Native Hostinger Site Settings API Handler
  */
-
 header("Access-Control-Allow-Origin: *");
 header("Access-Control-Allow-Methods: GET, POST, OPTIONS");
 header("Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With");
 header("Content-Type: application/json; charset=UTF-8");
 header("Cache-Control: no-cache, no-store, must-revalidate");
-header("Pragma: no-cache");
 
-if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
-    http_response_code(200);
-    exit();
-}
+if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { http_response_code(200); exit(); }
 
-$supabase_url = getenv('VITE_SUPABASE_URL') ?: 'https://jbldpfvceacfonkzzhig.supabase.co';
-$supabase_key = getenv('SUPABASE_SERVICE_ROLE_KEY') ?: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpibGRwZnZjZWFjZm9ua3p6aGlnIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5MzcwNDQzOSwiZXhwIjoyMTA5MjgwNDM5fQ.-QdwJyGzzER_sLPqPCNIm3nSMYeJ1hHRCkBcFIN_NPk';
+require_once __DIR__ . '/_hostinger_helper.php';
 $storage_file = 'config/site_settings.json';
 
 $default_settings = [
@@ -38,63 +32,30 @@ $default_settings = [
     'stat_years_experience' => '15+',
     'stat_safe_hours' => '500k+',
     'stat_completed_projects' => '120+',
-    'stat_client_satisfaction' => '99%',
-    'hero_slide_interval' => 10
+    'general_application_enabled' => false,
 ];
 
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
-    $url = rtrim($supabase_url, '/') . '/storage/v1/object/media/' . $storage_file;
-    $ch = curl_init($url);
-    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-    curl_setopt($ch, CURLOPT_HTTPHEADER, [
-        'apikey: ' . $supabase_key,
-        'Authorization: Bearer ' . $supabase_key
-    ]);
-    curl_setopt($ch, CURLOPT_TIMEOUT, 3);
-    $response = curl_exec($ch);
-    $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
-
-    if ($http_code === 200 && $response) {
-        $json = json_decode($response, true);
-        if ($json) {
-            echo json_encode(['success' => true, 'settings' => array_merge($default_settings, $json)]);
-            exit();
-        }
-    }
-
-    echo json_encode(['success' => true, 'settings' => $default_settings]);
+    $saved = pigl_read_config_json($storage_file);
+    $settings = is_array($saved) ? array_merge($default_settings, $saved) : $default_settings;
+    echo json_encode(['success' => true, 'settings' => $settings]);
     exit();
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $input = file_get_contents('php://input');
-    $data = json_decode($input, true);
-    $new_settings = isset($data['settings']) ? $data['settings'] : ($data ?: []);
-    $payload = array_merge($default_settings, $new_settings);
-    $payload['updated_at'] = date('c');
-
-    $url = rtrim($supabase_url, '/') . '/storage/v1/object/media/' . $storage_file;
-    $ch = curl_init($url);
-    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-    curl_setopt($ch, CURLOPT_CUSTOMREQUEST, 'POST');
-    curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($payload));
-    curl_setopt($ch, CURLOPT_HTTPHEADER, [
-        'apikey: ' . $supabase_key,
-        'Authorization: Bearer ' . $supabase_key,
-        'Content-Type: application/json',
-        'x-upsert: true'
-    ]);
-    curl_setopt($ch, CURLOPT_TIMEOUT, 5);
-    $response = curl_exec($ch);
-    $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
-
-    if ($http_code >= 200 && $http_code < 300) {
-        echo json_encode(['success' => true, 'settings' => $payload]);
-    } else {
-        echo json_encode(['success' => false, 'error' => 'Storage persistence failed', 'settings' => $payload]);
+    $input = json_decode(file_get_contents('php://input'), true);
+    if (!is_array($input)) {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'error' => 'Invalid JSON payload']);
+        exit();
     }
+    $saved = pigl_read_config_json($storage_file);
+    $current = is_array($saved) ? array_merge($default_settings, $saved) : $default_settings;
+    $incoming = isset($input['settings']) && is_array($input['settings']) ? $input['settings'] : $input;
+    $updated = array_merge($current, $incoming);
+    $updated['updated_at'] = gmdate('Y-m-d\TH:i:s\Z');
+    pigl_write_config_json($storage_file, $updated);
+    echo json_encode(['success' => true, 'settings' => $updated]);
     exit();
 }
 

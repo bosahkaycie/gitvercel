@@ -6550,7 +6550,7 @@ export const DEFAULT_COMPANY_PROFILE: CompanyProfileDocument = {
   id: 'official-company-profile',
   title: 'Polaris Integrated & GeoSolutions Limited - Official Corporate Profile',
   filename: 'PIGL_Company_Profile.pdf',
-  file_url: 'https://jbldpfvceacfonkzzhig.supabase.co/storage/v1/object/public/documents/company-profile/PIGL_Company_Profile.pdf',
+  file_url: 'https://polarisigl.com/storage/documents/company-profile/PIGL_Company_Profile.pdf',
   storage_path: 'company-profile/PIGL_Company_Profile.pdf',
   storage_bucket: 'documents',
   file_type: 'application/pdf',

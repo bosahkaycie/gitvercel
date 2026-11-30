@@ -46,7 +46,7 @@ $fallbackPosts = [
     'pigl-at-nape-2026-continuing-industry-conversations' => [
         'title' => 'PIGL at NAPE 2026: Continuing Industry Conversations',
         'excerpt' => 'PIGL continued its participation at the 44th Annual International Conference and Exhibition of the Nigerian Association of Petroleum Explorationists (NAPE 2026), engaging industry professionals, organisations and stakeholders in discussions on engineering, technology and industry development.',
-        'featured_image' => 'https://jbldpfvceacfonkzzhig.supabase.co/storage/v1/object/public/blog/1794348792224_DJI_20261110143132_0075_D.JPG',
+        'featured_image' => 'https://polarisigl.com/storage/blog/1794348792224_DJI_20261110143132_0075_D.JPG',
         'slug' => 'pigl-at-nape-2026-continuing-industry-conversations',
         'author' => 'Dr. Chigozie Dimgba',
         'category' => 'Technical Updates',
@@ -93,33 +93,19 @@ if (file_exists($cacheFile) && (time() - filemtime($cacheFile) < 120)) {
     }
 }
 
-// 5. Query Supabase REST API if not in cache
+// 5. Query Hostinger MariaDB if not in cache
 if (!$post) {
-    $supabaseUrl = getenv('VITE_SUPABASE_URL') ?: 'https://jbldpfvceacfonkzzhig.supabase.co';
-    $supabaseKey = getenv('SUPABASE_SERVICE_ROLE_KEY') ?: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpibGRwZnZjZWFjZm9ua3p6aGlnIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5MzcwNDQzOSwiZXhwIjoyMTA5MjgwNDM5fQ.-QdwJyGzzER_sLPqPCNIm3nSMYeJ1hHRCkBcFIN_NPk';
-    $apiUrl = rtrim($supabaseUrl, '/') . '/rest/v1/blog_posts?slug=eq.' . urlencode($slug) . '&select=id,title,slug,excerpt,featured_image,author,category,tags,published_at,updated_at,seo_title,seo_description&limit=1';
-
-    $ch = curl_init();
-    curl_setopt($ch, CURLOPT_URL, $apiUrl);
-    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-    curl_setopt($ch, CURLOPT_TIMEOUT, 3);
-    curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 2);
-    curl_setopt($ch, CURLOPT_HTTPHEADER, [
-        'apikey: ' . $supabaseKey,
-        'Authorization: Bearer ' . $supabaseKey,
-        'Accept: application/json'
-    ]);
-
-    $response = curl_exec($ch);
-    $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
-
-    if ($httpCode === 200 && !empty($response)) {
-        $data = json_decode($response, true);
-        if (is_array($data) && count($data) > 0) {
-            $post = $data[0];
+    try {
+        require_once __DIR__ . '/api/_hostinger_helper.php';
+        $stmt = pigl_pdo()->prepare("SELECT id,title,slug,excerpt,featured_image,author,category,tags,published_at,updated_at,seo_title,seo_description FROM `blog_posts` WHERE `slug` = ? LIMIT 1");
+        $stmt->execute([$slug]);
+        $row = $stmt->fetch();
+        if ($row) {
+            $post = $row;
             @file_put_contents($cacheFile, json_encode($post));
         }
+    } catch (Throwable $e) {
+        // fallback below
     }
 }
 

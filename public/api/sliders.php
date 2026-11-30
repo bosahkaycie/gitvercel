@@ -17,8 +17,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     exit();
 }
 
-$supabase_url = getenv('VITE_SUPABASE_URL') ?: 'https://jbldpfvceacfonkzzhig.supabase.co';
-$supabase_key = getenv('SUPABASE_SERVICE_ROLE_KEY') ?: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpibGRwZnZjZWFjZm9ua3p6aGlnIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5MzcwNDQzOSwiZXhwIjoyMTA5MjgwNDM5fQ.-QdwJyGzzER_sLPqPCNIm3nSMYeJ1hHRCkBcFIN_NPk';
+require_once __DIR__ . '/_hostinger_helper.php';
 
 $data_dir = dirname(__DIR__) . '/data';
 if (!is_dir($data_dir)) {
@@ -96,26 +95,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         }
     }
 
-    // 2. Try Supabase REST database
-    $query_url = rtrim($supabase_url, '/') . '/rest/v1/sliders?select=*&order=display_order.asc';
-    $ch = curl_init($query_url);
-    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-    curl_setopt($ch, CURLOPT_HTTPHEADER, [
-        'apikey: ' . $supabase_key,
-        'Authorization: Bearer ' . $supabase_key
-    ]);
-    curl_setopt($ch, CURLOPT_TIMEOUT, 3);
-    $response = curl_exec($ch);
-    $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
-
-    if ($http_code === 200 && $response) {
-        $parsed = json_decode($response, true);
-        if ($parsed && is_array($parsed) && count($parsed) > 0) {
-            file_put_contents($storage_file, $response);
-            echo $response;
+    // 2. Query Hostinger MariaDB sliders table
+    try {
+        $rows = pigl_pdo()->query("SELECT * FROM `sliders` ORDER BY `display_order` ASC")->fetchAll();
+        if (is_array($rows) && count($rows) > 0) {
+            foreach ($rows as &$r) {
+                if (isset($r['is_active'])) $r['is_active'] = (bool)((int)$r['is_active']);
+                if (isset($r['display_order'])) $r['display_order'] = (int)$r['display_order'];
+            }
+            unset($r);
+            $encoded = json_encode($rows, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            @file_put_contents($storage_file, $encoded);
+            echo $encoded;
             exit();
         }
+    } catch (Throwable $e) {
+        // fall through to defaults
     }
 
     // 3. Fallback to default seed sliders

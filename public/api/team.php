@@ -17,8 +17,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     exit();
 }
 
-$supabase_url = getenv('VITE_SUPABASE_URL') ?: 'https://jbldpfvceacfonkzzhig.supabase.co';
-$supabase_key = getenv('SUPABASE_SERVICE_ROLE_KEY') ?: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpibGRwZnZjZWFjZm9ua3p6aGlnIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5MzcwNDQzOSwiZXhwIjoyMTA5MjgwNDM5fQ.-QdwJyGzzER_sLPqPCNIm3nSMYeJ1hHRCkBcFIN_NPk';
+// Native Hostinger persistent storage (zero Supabase dependencies)
 
 // Server-side persistent storage file on Hostinger
 $data_dir = dirname(__DIR__) . '/data';
@@ -205,22 +204,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Save to server-side JSON file
     file_put_contents($storage_file, json_encode($current_team, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
     @chmod($storage_file, 0666);
-
-    // Also attempt background sync to Supabase storage / database if accessible
-    $storage_sync_url = rtrim($supabase_url, '/') . '/storage/v1/object/media/config/team_members.json';
-    $ch = curl_init($storage_sync_url);
-    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-    curl_setopt($ch, CURLOPT_CUSTOMREQUEST, 'POST');
-    curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($current_team));
-    curl_setopt($ch, CURLOPT_HTTPHEADER, [
-        'apikey: ' . $supabase_key,
-        'Authorization: Bearer ' . $supabase_key,
-        'Content-Type: application/json',
-        'x-upsert: true'
-    ]);
-    curl_setopt($ch, CURLOPT_TIMEOUT, 2);
-    @curl_exec($ch);
-    @curl_close($ch);
 
     echo json_encode(['success' => true, 'team' => $current_team]);
     exit();
