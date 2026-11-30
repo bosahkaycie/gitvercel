@@ -209,7 +209,7 @@ const AdminProfile: React.FC<AdminProfileProps> = ({
                 ? 'bg-slate-800/80 text-slate-300 border-slate-700/60' 
                 : 'bg-slate-100 text-slate-700 border-slate-300'
             }`}>
-              Auth: Supabase / Local
+              Auth: Hostinger Portal
             </span>
           </div>
         </div>

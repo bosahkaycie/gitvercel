@@ -617,7 +617,7 @@ const AdminSettings: React.FC<AdminSettingsProps> = ({ theme = 'light', initialT
                         currentImageUrl={maintenanceImageUrl}
                         onImageUploaded={(url) => {
                           setMaintenanceImageUrl(url);
-                          setMaintenanceNotice('✅ Background image uploaded to Supabase Storage!');
+                          setMaintenanceNotice('✅ Background image uploaded to Hostinger Storage!');
                           setTimeout(() => setMaintenanceNotice(null), 4000);
                         }}
                       />
@@ -1419,12 +1419,12 @@ const AdminSettings: React.FC<AdminSettingsProps> = ({ theme = 'light', initialT
               </div>
               <div>
                 <h3 className={`text-sm font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                  PostgreSQL & Supabase Cloud Connectivity
+                  Hostinger MariaDB &amp; Server Storage Connectivity
                 </h3>
                 <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
                   {isConnected
-                    ? 'All records, media uploads, and visitor analytics synchronize with your live cloud database.'
-                    : 'Using local storage fallback. Connect Supabase by setting your environment variables.'}
+                    ? 'All records, CVs, media uploads, and visitor analytics synchronize directly with your Hostinger MariaDB database.'
+                    : 'Using local storage fallback.'}
                 </p>
               </div>
             </div>
@@ -1434,10 +1434,10 @@ const AdminSettings: React.FC<AdminSettingsProps> = ({ theme = 'light', initialT
                 isDark ? 'bg-slate-800/60 border border-slate-700/50' : 'bg-slate-50'
               }`}>
                 <span className={`font-semibold ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>
-                  Environment URL (`VITE_SUPABASE_URL`)
+                  Database Engine
                 </span>
                 <span className={`font-mono font-medium ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
-                  {import.meta.env.VITE_SUPABASE_URL || 'Not set (Using embedded fallback)'}
+                  Hostinger MariaDB (u858426488_eMoI7)
                 </span>
               </div>
 
@@ -1445,10 +1445,10 @@ const AdminSettings: React.FC<AdminSettingsProps> = ({ theme = 'light', initialT
                 isDark ? 'bg-slate-800/60 border border-slate-700/50' : 'bg-slate-50'
               }`}>
                 <span className={`font-semibold ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>
-                  Anon Public Key (`VITE_SUPABASE_ANON_KEY`)
+                  API Endpoint
                 </span>
                 <span className={`font-mono font-medium ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
-                  {import.meta.env.VITE_SUPABASE_ANON_KEY ? '••••••••••••••••••••••••' : 'Not set (Using embedded fallback)'}
+                  https://polarisigl.com/api/db.php
                 </span>
               </div>
 
@@ -1456,39 +1456,29 @@ const AdminSettings: React.FC<AdminSettingsProps> = ({ theme = 'light', initialT
                 isDark ? 'bg-slate-800/60 border border-slate-700/50' : 'bg-slate-50'
               }`}>
                 <span className={`font-semibold ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>
-                  Row Level Security (RLS)
+                  Media &amp; CV Storage
                 </span>
                 <span className="inline-flex items-center space-x-1 px-2.5 py-1 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 rounded font-bold uppercase text-xs">
                   <IconCheck className="w-3.5 h-3.5 text-emerald-500" />
-                  <span>Enabled</span>
+                  <span>Native Hostinger Disk (Unlimited Egress)</span>
                 </span>
               </div>
             </div>
           </div>
 
-          {/* Database Setup Script info */}
-          <div className="rounded-xl p-6 shadow-md space-y-4 border bg-slate-900 border-slate-800 text-slate-200">
+          <div className="rounded-xl p-6 shadow-md space-y-3 border bg-slate-900 border-slate-800 text-slate-200">
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
               <h3 className="text-sm font-bold text-white flex items-center space-x-2">
                 <IconDatabase className="w-4 h-4 text-emerald-400" />
-                <span>Database Setup Script (`supabase_schema.sql`)</span>
+                <span>Native Hostinger Infrastructure</span>
               </h3>
               <span className="text-xs font-mono text-emerald-400 font-bold uppercase">
-                Ready to Deploy
+                Active &amp; Self-Hosted
               </span>
             </div>
-
             <p className="text-xs text-slate-300 leading-relaxed font-medium">
-              The database schema file <code className="text-emerald-400 font-mono bg-slate-800 px-1.5 py-0.5 rounded">supabase_schema.sql</code> is prepared in the project root.
-              To initialize or migrate your Supabase project:
+              All 22 application tables, candidate CVs, vendor documents, and media assets are hosted directly on your Hostinger server (<code className="text-emerald-400 font-mono bg-slate-800 px-1.5 py-0.5 rounded">polarisigl.com</code>) with zero third-party egress limits.
             </p>
-
-            <ol className="list-decimal list-inside text-xs text-slate-200 space-y-2 leading-relaxed">
-              <li>Log into your <strong>Supabase Dashboard</strong> (https://supabase.com).</li>
-              <li>Navigate to the <strong>SQL Editor</strong> tab on the left sidebar.</li>
-              <li>Copy the contents of <code className="text-emerald-400 font-mono bg-slate-800 px-1 py-0.5 rounded">supabase_schema.sql</code> and click <strong>Run</strong>.</li>
-              <li>Verify your <strong>Project URL</strong> and <strong>anon/public key</strong> from Project Settings → API in your <code className="text-emerald-400 font-mono bg-slate-800 px-1 py-0.5 rounded">.env</code> file.</li>
-            </ol>
           </div>
         </div>
       )}

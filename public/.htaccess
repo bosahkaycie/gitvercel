@@ -133,6 +133,10 @@ Options -Indexes
   RewriteCond %{DOCUMENT_ROOT}/api/interview-checkin.php -f
   RewriteRule ^api/interview-checkin/?$ /api/interview-checkin.php [L,QSA]
 
+  RewriteCond %{REQUEST_URI} ^/api/db/?$ [NC]
+  RewriteCond %{DOCUMENT_ROOT}/api/db.php -f
+  RewriteRule ^api/db/?$ /api/db.php [L,QSA]
+
   RewriteCond %{REQUEST_URI} ^/interview-pass/?$ [NC]
   RewriteCond %{DOCUMENT_ROOT}/interview-pass.php -f
   RewriteRule ^interview-pass/?$ /interview-pass.php [L,QSA]
