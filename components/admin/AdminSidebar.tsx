@@ -199,20 +199,26 @@ const AdminSidebar: React.FC<AdminSidebarProps> = ({
 
   const isSuperAdmin = user?.role === 'Super Admin';
   const isCampaignManager = user?.role === 'Campaign Manager';
+  const isBlogManager = user?.role === 'Blog Manager';
   const SUPER_ADMIN_ONLY_TABS = new Set(['settings', 'seo', 'users', 'navigation', 'page-headers']);
+  const BLOG_MANAGER_TABS = new Set(['blog']);
 
   // Role-based navigation:
   // - Campaign Managers are isolated to the Campaign & Lead Capture module
+  // - Blog Managers are isolated strictly to Blog & Publications
   // - Non-Super Admins (including 'Admin') do not see Super Admin settings, User Management, SEO, or Navigation/Headers
   const visibleNavGroups = navGroups
     .filter(group => {
       if (isCampaignManager) return group.id === 'campaign-engagement';
+      if (isBlogManager) return group.id === 'website';
       if (!isSuperAdmin && group.id === 'settings') return false;
       return true;
     })
     .map(group => ({
       ...group,
-      items: isSuperAdmin
+      items: isBlogManager
+        ? group.items.filter(item => BLOG_MANAGER_TABS.has(item.id))
+        : isSuperAdmin
         ? group.items
         : group.items.filter(item => !SUPER_ADMIN_ONLY_TABS.has(item.id)),
     }))
@@ -238,9 +244,9 @@ const AdminSidebar: React.FC<AdminSidebarProps> = ({
           href="/admin"
           onClick={(e) => {
             e.preventDefault();
-            handleLinkClick(isCampaignManager ? 'campaign-overview' : 'dashboard');
+            handleLinkClick(isCampaignManager ? 'campaign-overview' : isBlogManager ? 'blog' : 'dashboard');
           }}
-          title={isCampaignManager ? "PIGL Campaigns & Lead Portal" : "PIGL CMS Dashboard"}
+          title={isCampaignManager ? "PIGL Campaigns & Lead Portal" : isBlogManager ? "PIGL Blog & Publications Desk" : "PIGL CMS Dashboard"}
           className="flex items-center space-x-2.5 focus:outline-none group overflow-hidden"
         >
           {!isCollapsed ? (

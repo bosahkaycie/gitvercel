@@ -53,6 +53,7 @@ const AdminLayout: React.FC = () => {
   const { user, loading: authLoading, isAuthenticated, login, logout, updateProfile, updatePassword } = useAdminAuth();
   const isSuperAdmin = user?.role === 'Super Admin';
   const isCampaignManager = user?.role === 'Campaign Manager';
+  const isBlogManager = user?.role === 'Blog Manager';
 
   const guardSuperAdminDelete = <T extends (...args: any[]) => Promise<any>>(fn: T, actionLabel: string) => {
     return (async (...args: Parameters<T>) => {
@@ -101,12 +102,16 @@ const AdminLayout: React.FC = () => {
     } catch {}
   };
 
-  // Route protection for dedicated Campaign Managers
+  const BLOG_ALLOWED_TABS = ['blog', 'profile'];
+
+  // Route protection for dedicated Campaign Managers & Blog Managers
   useEffect(() => {
     if (isCampaignManager && !CAMPAIGN_ALLOWED_TABS.includes(currentTab)) {
       handleTabChange('campaign-overview');
+    } else if (isBlogManager && !BLOG_ALLOWED_TABS.includes(currentTab)) {
+      handleTabChange('blog');
     }
-  }, [isCampaignManager, currentTab]);
+  }, [isCampaignManager, isBlogManager, currentTab]);
 
   useEffect(() => {
     const handleUrlChange = () => {
@@ -361,6 +366,19 @@ const AdminLayout: React.FC = () => {
           userRole={user?.role}
           theme={theme}
           onNavigateTab={handleTabChange}
+        />
+      );
+    }
+
+    // Strict isolation guard: Blog Managers can ONLY access Blog & Publications (and their own Profile)
+    if (isBlogManager && !BLOG_ALLOWED_TABS.includes(currentTab)) {
+      return (
+        <AdminBlog
+          posts={posts}
+          loading={blogsLoading}
+          onSave={handleSaveBlogWithLog}
+          onDelete={guardSuperAdminDelete(handleDeleteBlogWithLog, 'Delete Blog Post')}
+          theme={theme}
         />
       );
     }
@@ -919,7 +937,7 @@ const AdminLayout: React.FC = () => {
               </a>
 
               {/* Real-time Activity Notification Bell */}
-              {!isCampaignManager && (
+              {!isCampaignManager && !isBlogManager && (
                 <AdminNotificationCenter
                   inquiries={inquiries}
                   vendors={vendors}

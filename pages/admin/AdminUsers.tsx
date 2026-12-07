@@ -36,6 +36,11 @@ const ROLE_PERMISSIONS: Record<AdminRole, { title: string; description: string; 
     description: 'Full operational access to Careers, Inquiries, Vendors, Campaigns, Blog, Services, Projects, Teams, and Media — without Super Admin controls (User Management, System Settings, SEO/Navigation) or destructive delete permissions.',
     badges: ['Careers & Shortlisting', 'Inquiries & Vendors', 'Campaigns & Leads', 'Content & Media', 'No Delete Rights', 'No System Settings']
   },
+  'Blog Manager': {
+    title: 'Blog & Content Manager (Dedicated Blog Desk)',
+    description: 'Dedicated blog publishing desk. Can create, draft, edit, upload cover images, and publish articles in Blog & Publications ONLY — isolated from all other CMS modules, inquiries, careers, and settings. Can be upgraded to a broader role anytime.',
+    badges: ['Blog & Publications ONLY', 'Draft & Publish Articles', 'Upload Blog Images', 'No Delete Rights', 'Upgradeable Role']
+  },
   'Campaign Manager': {
     title: 'Campaign Officer / Manager (Dedicated Event & Lead Desk)',
     description: 'Dedicated event desk. Manages campaigns, dynamic form builders, automated attendee emails, booth visitor captures, and lead exports without access to general website CMS, inquiries desk, or system settings.',
@@ -325,7 +330,7 @@ Role: ${role} (${ROLE_PERMISSIONS[role].title})`;
         </div>
 
         <div className="flex items-center space-x-2 w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0">
-          {['All', 'Super Admin', 'Content Editor', 'Inquiries Manager', 'Viewer'].map((r) => (
+          {['All', 'Super Admin', 'Admin', 'Blog Manager', 'Campaign Manager', 'Content Editor', 'Inquiries Manager', 'Viewer'].map((r) => (
             <button
               key={r}
               onClick={() => setRoleFilter(r)}
@@ -568,7 +573,9 @@ Role: ${role} (${ROLE_PERMISSIONS[role].title})`;
                     isDark ? 'bg-slate-800 border-slate-700 text-white focus:border-emerald-500' : 'bg-white border-slate-300 text-slate-950 focus:border-emerald-600 shadow-2xs'
                   }`}
                 >
-                  <option value="Super Admin">Administrator (Super Admin - Full System &amp; Database Authority)</option>
+                  <option value="Super Admin">Super Admin (Full System &amp; Database Authority)</option>
+                  <option value="Admin">Admin (Operations &amp; Management - No Delete or System Settings)</option>
+                  <option value="Blog Manager">Blog &amp; Content Manager (Dedicated Blog Desk - Blog &amp; Publications ONLY)</option>
                   <option value="Campaign Manager">Campaign Officer / Manager (Dedicated Event Desk - Campaigns, Forms, Emails &amp; Leads ONLY)</option>
                   <option value="Content Editor">Content Administrator (Content Editor - Services, Blog, Sliders &amp; Media)</option>
                   <option value="Inquiries Manager">Manager (Inquiries Desk - Client RFPs &amp; Consultations Desk)</option>

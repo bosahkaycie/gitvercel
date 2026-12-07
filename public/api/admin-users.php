@@ -52,6 +52,7 @@ try {
 $ALLOWED_ROLES = [
     'Super Admin',
     'Admin',
+    'Blog Manager',
     'Campaign Manager',
     'Content Editor',
     'Inquiries Manager',
