@@ -20,9 +20,7 @@ const EquipmentCatalog: React.FC = () => {
   const [selectedItem, setSelectedItem] = useState<EquipmentItem | null>(null);
   const [singleItemMode, setSingleItemMode] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState('');
-  const [previewItem, setPreviewItem] = useState<EquipmentItem | null>(null);
-  const [previewMode, setPreviewMode] = useState<'image' | 'qr'>('image');
-  const [previewQrDataUrl, setPreviewQrDataUrl] = useState('');
+  const [lightboxItem, setLightboxItem] = useState<EquipmentItem | null>(null);
 
   // Filters for catalog mode
   const [searchQuery, setSearchQuery] = useState('');
@@ -103,24 +101,10 @@ const EquipmentCatalog: React.FC = () => {
   }, [selectedItem]);
 
   useEffect(() => {
-    if (!previewItem) {
-      setPreviewQrDataUrl('');
-      return;
-    }
-    QRCode.toDataURL(buildEquipmentItemUrl(previewItem.serial_number), {
-      width: 360,
-      margin: 2,
-      color: { dark: '#0f172a', light: '#ffffff' },
-    })
-      .then(setPreviewQrDataUrl)
-      .catch(() => setPreviewQrDataUrl(''));
-  }, [previewItem]);
-
-  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (previewItem) {
-          setPreviewItem(null);
+        if (lightboxItem) {
+          setLightboxItem(null);
         } else if (selectedItem && !singleItemMode) {
           setSelectedItem(null);
         }
@@ -128,12 +112,11 @@ const EquipmentCatalog: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [previewItem, selectedItem, singleItemMode]);
+  }, [lightboxItem, selectedItem, singleItemMode]);
 
-  const openImagePreview = (item: EquipmentItem, mode: 'image' | 'qr' = 'image', e?: React.MouseEvent) => {
+  const openLightbox = (item: EquipmentItem, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
-    setPreviewItem(item);
-    setPreviewMode(mode);
+    setLightboxItem(item);
   };
 
   const downloadQrPng = (item: EquipmentItem, dataUrl: string) => {
@@ -145,116 +128,26 @@ const EquipmentCatalog: React.FC = () => {
   };
 
   const renderLightbox = () => {
-    if (!previewItem) return null;
+    if (!lightboxItem) return null;
     return (
       <div
-        onClick={() => setPreviewItem(null)}
-        className="fixed inset-0 z-[60] bg-slate-950/92 backdrop-blur-sm flex flex-col items-center justify-center p-4 sm:p-6"
+        onClick={() => setLightboxItem(null)}
+        className="fixed inset-0 z-[60] bg-black/90 backdrop-blur-xs flex items-center justify-center p-4 sm:p-8 cursor-zoom-out"
       >
-        {/* Lightbox Header Bar */}
-        <div
-          onClick={(e) => e.stopPropagation()}
-          className="w-full max-w-5xl flex flex-wrap items-center justify-between gap-3 mb-4 bg-slate-900/90 border border-slate-800 rounded-2xl px-4 py-3 text-white shadow-xl"
+        <button
+          type="button"
+          onClick={() => setLightboxItem(null)}
+          aria-label="Close enlarged image"
+          className="fixed top-5 right-5 z-[61] w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center text-xl font-light transition-colors cursor-pointer"
         >
-          <div className="min-w-0">
-            <span className="font-mono text-[11px] font-bold tracking-wider text-emerald-400">
-              {previewItem.serial_number}
-            </span>
-            <h3 className="text-sm sm:text-base font-bold truncate">{previewItem.name}</h3>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {/* Image / QR Toggle */}
-            <div className="inline-flex rounded-xl bg-slate-950 p-1 border border-slate-800">
-              <button
-                type="button"
-                onClick={() => setPreviewMode('image')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                  previewMode === 'image'
-                    ? 'bg-emerald-600 text-white shadow-xs'
-                    : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                Full Image
-              </button>
-              <button
-                type="button"
-                onClick={() => setPreviewMode('qr')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                  previewMode === 'qr'
-                    ? 'bg-emerald-600 text-white shadow-xs'
-                    : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                View QR Code
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setPreviewItem(null)}
-              className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition-colors cursor-pointer"
-            >
-              Close
-            </button>
-          </div>
-        </div>
-
-        {/* Lightbox Body */}
-        <div
+          &times;
+        </button>
+        <img
+          src={lightboxItem.image_url}
+          alt={lightboxItem.name}
           onClick={(e) => e.stopPropagation()}
-          className="w-full max-w-5xl flex-1 min-h-0 flex items-center justify-center"
-        >
-          {previewMode === 'image' ? (
-            <div className="relative w-full h-full flex items-center justify-center bg-slate-900/40 rounded-2xl border border-slate-800/80 p-3 sm:p-5">
-              <img
-                src={previewItem.image_url}
-                alt={previewItem.name}
-                className="max-h-[74vh] max-w-full w-auto h-auto object-contain rounded-xl shadow-2xl"
-              />
-            </div>
-          ) : (
-            <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 max-w-sm w-full text-center space-y-4 shadow-2xl">
-              <div className="text-[11px] font-bold uppercase tracking-widest text-emerald-700">
-                Verified Equipment QR Code
-              </div>
-              {previewQrDataUrl ? (
-                <img
-                  src={previewQrDataUrl}
-                  alt={`QR ${previewItem.serial_number}`}
-                  className="w-60 h-60 mx-auto rounded-xl border border-slate-200 bg-white p-2 shadow-xs"
-                />
-              ) : (
-                <div className="w-60 h-60 mx-auto rounded-xl bg-slate-100 animate-pulse" />
-              )}
-              <div>
-                <div className="font-mono text-sm font-bold tracking-wider text-slate-900">
-                  {previewItem.serial_number}
-                </div>
-                <div className="text-xs text-slate-600 mt-0.5 font-medium">{previewItem.name}</div>
-              </div>
-              <p className="text-[11px] text-slate-500 leading-relaxed">
-                Scan this QR code with any camera to open this equipment record directly.
-              </p>
-              <div className="flex items-center justify-center gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => downloadQrPng(previewItem, previewQrDataUrl)}
-                  className="px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-colors cursor-pointer"
-                >
-                  Download QR PNG
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPreviewMode('image')}
-                  className="px-4 py-2 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors cursor-pointer"
-                >
-                  Back to Image
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
+          className="max-h-[90vh] max-w-[92vw] w-auto h-auto object-contain shadow-2xl cursor-default select-none"
+        />
       </div>
     );
   };
@@ -339,16 +232,16 @@ const EquipmentCatalog: React.FC = () => {
             <div className="p-6 sm:p-8 grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
               <div className="md:col-span-7">
                 <div
-                  onClick={() => openImagePreview(selectedItem, 'image')}
-                  className="relative group rounded-xl bg-slate-100/80 border border-slate-200 p-3 flex items-center justify-center cursor-zoom-in overflow-hidden"
+                  onClick={() => openLightbox(selectedItem)}
+                  className="relative group aspect-[4/5] max-w-md mx-auto rounded-xl bg-slate-100 border border-slate-200 cursor-zoom-in overflow-hidden"
                 >
                   <img
                     src={selectedItem.image_url}
                     alt={selectedItem.name}
-                    className="w-full max-h-[460px] object-contain rounded-lg transition-transform duration-300 group-hover:scale-[1.01]"
+                    className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
                   />
-                  <span className="absolute bottom-3 right-3 px-3 py-1.5 rounded-lg bg-slate-950/80 text-white text-[11px] font-bold opacity-90 group-hover:opacity-100 transition-opacity shadow-sm">
-                    Click for Full Preview
+                  <span className="absolute bottom-3 right-3 px-3 py-1.5 rounded-lg bg-slate-950/80 text-white text-[11px] font-bold opacity-0 group-hover:opacity-100 transition-opacity shadow-sm">
+                    Enlarge
                   </span>
                 </div>
               </div>
@@ -368,25 +261,24 @@ const EquipmentCatalog: React.FC = () => {
                   </p>
                 </div>
                 {qrDataUrl && (
-                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <img
-                        src={qrDataUrl}
-                        alt="Asset QR"
-                        onClick={() => openImagePreview(selectedItem, 'qr')}
-                        className="w-16 h-16 rounded border border-slate-200 p-1 bg-white cursor-pointer hover:border-emerald-500 transition-colors"
-                      />
-                      <div className="text-xs text-slate-500">
+                  <div className="pt-3 border-t border-slate-100 flex items-center gap-3">
+                    <img
+                      src={qrDataUrl}
+                      alt="Asset QR"
+                      className="w-20 h-20 rounded border border-slate-200 p-1 bg-white"
+                    />
+                    <div className="text-xs text-slate-500 space-y-1.5">
+                      <div>
                         Registered asset of <strong className="text-slate-800">Polaris Integrated &amp; GeoSolutions Ltd</strong>.
                       </div>
+                      <button
+                        type="button"
+                        onClick={() => downloadQrPng(selectedItem, qrDataUrl)}
+                        className="px-2.5 py-1 rounded-md bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold cursor-pointer"
+                      >
+                        Download QR
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => openImagePreview(selectedItem, 'qr')}
-                      className="px-2.5 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 text-[11px] font-bold shrink-0 cursor-pointer"
-                    >
-                      View QR
-                    </button>
                   </div>
                 )}
               </div>
@@ -402,7 +294,7 @@ const EquipmentCatalog: React.FC = () => {
   return (
     <div className="min-h-screen bg-slate-50">
       {/* Executive Hero Banner */}
-      <section className="bg-slate-950 text-white py-14 sm:py-16 border-b border-slate-800">
+      <section className="bg-slate-950 text-white pt-24 sm:pt-28 pb-12 sm:pb-14 border-b border-slate-800">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div>
@@ -476,35 +368,30 @@ const EquipmentCatalog: React.FC = () => {
                 className="bg-white rounded-2xl border border-slate-200/90 overflow-hidden shadow-2xs hover:shadow-md hover:border-emerald-300 transition-all cursor-pointer flex flex-col group"
               >
                 <div
-                  onClick={(e) => openImagePreview(item, 'image', e)}
-                  title="Click to preview full image"
-                  className="relative aspect-[4/3] bg-slate-100/80 border-b border-slate-100 p-3 flex items-center justify-center overflow-hidden cursor-zoom-in"
+                  onClick={(e) => openLightbox(item, e)}
+                  title="Click to enlarge image"
+                  className="relative aspect-[4/5] w-full bg-slate-100 overflow-hidden cursor-zoom-in"
                 >
                   <img
                     src={item.image_url}
                     alt={item.name}
                     loading="lazy"
-                    className="max-w-full max-h-full w-auto h-auto object-contain rounded-lg group-hover:scale-[1.02] transition-transform duration-300"
+                    className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300"
                   />
-                  <span className="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-lg bg-slate-950/85 text-emerald-300 font-mono text-[11px] font-bold tracking-wider shadow-xs">
+                  <span className="absolute top-3 left-3 px-2.5 py-1 rounded-lg bg-slate-950/85 text-emerald-300 font-mono text-[11px] font-bold tracking-wider shadow-xs">
                     {item.serial_number}
                   </span>
-                  <div className="absolute bottom-2.5 right-2.5 flex items-center gap-1.5 opacity-95 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
-                    <button
-                      type="button"
-                      onClick={(e) => openImagePreview(item, 'image', e)}
-                      className="px-2.5 py-1 rounded-lg bg-slate-950/85 hover:bg-slate-900 text-white text-[11px] font-bold shadow-xs cursor-pointer"
-                    >
-                      Preview
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(e) => openImagePreview(item, 'qr', e)}
-                      className="px-2.5 py-1 rounded-lg bg-emerald-700/95 hover:bg-emerald-600 text-white text-[11px] font-bold shadow-xs cursor-pointer"
-                    >
-                      QR Code
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={(e) => openLightbox(item, e)}
+                    aria-label={`Enlarge ${item.name}`}
+                    className="absolute bottom-3 right-3 px-2.5 py-1.5 rounded-lg bg-slate-950/80 hover:bg-slate-900 text-white text-[11px] font-bold inline-flex items-center gap-1.5 opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity shadow-xs cursor-pointer"
+                  >
+                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16zm0-11v6m-3-3h6" />
+                    </svg>
+                    <span>Enlarge</span>
+                  </button>
                 </div>
                 <div className="p-5 flex-1 flex flex-col">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
@@ -516,17 +403,9 @@ const EquipmentCatalog: React.FC = () => {
                   <p className="text-xs sm:text-sm text-slate-600 mt-2 line-clamp-3 flex-1 leading-relaxed">
                     {item.description}
                   </p>
-                  <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-xs font-bold">
-                    <span className="text-emerald-700 group-hover:text-emerald-800">
-                      View Specifications &rarr;
-                    </span>
-                    <button
-                      type="button"
-                      onClick={(e) => openImagePreview(item, 'qr', e)}
-                      className="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-emerald-50 hover:border-emerald-300 text-slate-700 hover:text-emerald-800 text-[11px] font-bold transition-colors cursor-pointer"
-                    >
-                      View QR
-                    </button>
+                  <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-bold text-emerald-700 group-hover:text-emerald-800">
+                    <span>View Specifications</span>
+                    <span>&rarr;</span>
                   </div>
                 </div>
               </article>
@@ -564,17 +443,17 @@ const EquipmentCatalog: React.FC = () => {
             <div className="p-6 grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
               <div className="md:col-span-7 space-y-3">
                 <div
-                  onClick={() => openImagePreview(selectedItem, 'image')}
-                  title="Click to preview full image"
-                  className="relative group rounded-xl bg-slate-100/80 border border-slate-200 p-3 flex items-center justify-center cursor-zoom-in overflow-hidden"
+                  onClick={() => openLightbox(selectedItem)}
+                  title="Click to enlarge image"
+                  className="relative group aspect-[4/5] max-w-sm mx-auto rounded-xl bg-slate-100 border border-slate-200 cursor-zoom-in overflow-hidden"
                 >
                   <img
                     src={selectedItem.image_url}
                     alt={selectedItem.name}
-                    className="w-full max-h-96 object-contain rounded-lg transition-transform duration-300 group-hover:scale-[1.01]"
+                    className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
                   />
-                  <span className="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-lg bg-slate-950/80 text-white text-[11px] font-bold shadow-xs">
-                    Click for Full Preview
+                  <span className="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-lg bg-slate-950/80 text-white text-[11px] font-bold opacity-0 group-hover:opacity-100 transition-opacity shadow-xs">
+                    Enlarge
                   </span>
                 </div>
                 <div className="text-xs font-bold uppercase tracking-wider text-emerald-700">
@@ -593,9 +472,7 @@ const EquipmentCatalog: React.FC = () => {
                   <img
                     src={qrDataUrl}
                     alt={`QR ${selectedItem.serial_number}`}
-                    onClick={() => openImagePreview(selectedItem, 'qr')}
-                    title="Click to enlarge QR code"
-                    className="w-44 h-44 mx-auto rounded-lg border border-slate-200 bg-white p-1.5 cursor-pointer hover:border-emerald-500 transition-colors"
+                    className="w-44 h-44 mx-auto rounded-lg border border-slate-200 bg-white p-1.5"
                   />
                 )}
                 <div className="font-mono text-xs font-bold tracking-wider text-slate-900">
@@ -604,20 +481,13 @@ const EquipmentCatalog: React.FC = () => {
                 <p className="text-[11px] text-slate-500 leading-relaxed">
                   Scan this QR code to open this specific equipment specification directly.
                 </p>
-                <div className="flex items-center justify-center gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => openImagePreview(selectedItem, 'qr')}
-                    className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-[11px] font-bold cursor-pointer"
-                  >
-                    Enlarge QR
-                  </button>
+                <div className="pt-1">
                   <button
                     type="button"
                     onClick={() => downloadQrPng(selectedItem, qrDataUrl)}
-                    className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold cursor-pointer"
+                    className="px-3.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold cursor-pointer"
                   >
-                    Download QR
+                    Download QR PNG
                   </button>
                 </div>
               </div>
