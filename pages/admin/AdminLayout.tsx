@@ -5,6 +5,7 @@ import AdminCampaigns from './AdminCampaigns';
 import AdminDirectFollowUp from './AdminDirectFollowUp';
 import AdminServices from './AdminServices';
 import AdminProjects from './AdminProjects';
+import AdminEquipment from './AdminEquipment';
 import AdminPartners from './AdminPartners';
 import AdminClientLogos from './AdminClientLogos';
 import AdminTestimonials from './AdminTestimonials';
@@ -435,6 +436,14 @@ const AdminLayout: React.FC = () => {
             theme={theme}
           />
         );
+      case 'equipment':
+        return (
+          <AdminEquipment
+            adminEmail={user?.email}
+            canDelete={isSuperAdmin}
+            theme={theme}
+          />
+        );
       case 'partners':
         return (
           <AdminPartners
@@ -700,6 +709,11 @@ const AdminLayout: React.FC = () => {
       group: 'Website Content',
       title: 'Projects',
       description: 'Document executed field operations, client references, and project milestones.'
+    },
+    equipment: {
+      group: 'Website Content',
+      title: 'Equipment Catalog',
+      description: 'Manage company equipment inventory with optimized WebP imagery, unique serial numbers, QR codes, and temporary shareable preview links.'
     },
     team: {
       group: 'Website Content',

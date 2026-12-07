@@ -48,6 +48,7 @@ const Partners = lazyWithRetry(() => import('./pages/Partners'));
 const VendorHub = lazyWithRetry(() => import('./pages/VendorHub'));
 const Videos = lazyWithRetry(() => import('./pages/Videos'));
 const CSR = lazyWithRetry(() => import('./pages/CSR'));
+const EquipmentCatalog = lazyWithRetry(() => import('./pages/EquipmentCatalog'));
 const AdminLayout = lazyWithRetry(() => import('./pages/admin/AdminLayout'));
 const PublicCampaign = lazyWithRetry(() => import('./pages/PublicCampaign'));
 const SearchOverlay = lazyWithRetry(() => import('./components/SearchOverlay'));
@@ -458,6 +459,9 @@ const App: React.FC = () => {
       case '/media':
       case '/watch':
         return <Videos />;
+      case '/equipment-catalog':
+      case '/equipment':
+        return <EquipmentCatalog />;
       default:
         return (
           <div className="min-h-[70vh] bg-slate-950 text-white flex flex-col items-center justify-center px-4 py-24 text-center">

@@ -120,6 +120,7 @@ const AdminSidebar: React.FC<AdminSidebarProps> = ({
         { id: 'page-headers', label: 'Headers & Breadcrumbs', Icon: IconMedia },
         { id: 'services', label: 'Services', Icon: IconServices },
         { id: 'projects', label: 'Projects', Icon: IconProjects },
+        { id: 'equipment', label: 'Equipment Catalog', Icon: IconProjects },
         { id: 'team', label: 'Teams', Icon: IconUsers },
         { id: 'partners', label: 'Our Network', Icon: IconPartners },
         { id: 'clients', label: 'Client Organisations', Icon: IconBuilding },
