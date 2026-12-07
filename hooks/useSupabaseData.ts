@@ -1462,12 +1462,11 @@ export const useService = (slugOrId: string) => {
 // 2. BLOG HOOKS
 // ==============================================================================
 export const useBlogPosts = (category?: string, adminMode = false) => {
-  const [posts, setPosts] = useState<CMSBlogPost[]>(getStoredBlogs());
-  const [loading, setLoading] = useState<boolean>(false);
+  const [posts, setPosts] = useState<CMSBlogPost[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
   const fetchPosts = useCallback(async () => {
-    if (posts.length === 0) setLoading(true);
     setError(null);
     const client = getSupabaseClient();
 
@@ -1507,15 +1506,16 @@ export const useBlogPosts = (category?: string, adminMode = false) => {
         };
       };
 
-      if (data && data.length > 0) {
-        setPosts((data as CMSBlogPost[]).map(enrichBlogWithGallery));
-      } else {
-        const localData = getStoredBlogs().map(enrichBlogWithGallery);
-        setPosts(adminMode ? localData : localData.filter(p => p.status === 'published'));
+      // Always treat the live database response as the source of truth — including an empty list
+      // after all articles have been deleted (never resurrect FALLBACK_BLOGS or stale localStorage).
+      const liveRows = Array.isArray(data) ? (data as CMSBlogPost[]).map(enrichBlogWithGallery) : [];
+      setPosts(liveRows);
+      if (adminMode && (!category || category === 'All')) {
+        saveStoredBlogs(liveRows);
       }
     } catch (err: any) {
-      console.warn('Supabase blog fetch error, using fallback:', err);
-      setError(err?.message || 'Failed to fetch blogs from Supabase.');
+      console.warn('Database blog fetch error, using local cache:', err);
+      setError(err?.message || 'Failed to fetch blogs from database.');
       const localData = getStoredBlogs();
       setPosts(adminMode ? localData : localData.filter(p => p.status === 'published'));
     } finally {
@@ -1598,15 +1598,23 @@ export const useBlogPosts = (category?: string, adminMode = false) => {
 
   const deletePost = async (id: string) => {
     const client = getSupabaseClient();
+    const target = posts.find(p => p.id === id);
     if (client) {
-      try {
-        await client.from('blog_posts').delete().eq('id', id);
-      } catch (err) {
-        console.warn('Supabase deletePost warning:', err);
+      const { error: delErr } = await client.from('blog_posts').delete().eq('id', id);
+      if (delErr) {
+        console.warn('Database deletePost by id warning:', delErr);
+        throw new Error(delErr.message || 'Failed to delete blog post from database.');
+      }
+      // Also clean up by slug if a legacy row shared the same slug under a different id
+      if (target?.slug) {
+        await client.from('blog_posts').delete().eq('slug', target.slug).catch(() => {});
       }
     }
-    const all = getStoredBlogs().filter(p => p.id !== id);
-    saveStoredBlogs(all);
+    setPosts(prev => {
+      const remaining = prev.filter(p => p.id !== id && (!target?.slug || p.slug !== target.slug));
+      saveStoredBlogs(remaining);
+      return remaining;
+    });
     await fetchPosts();
   };
 

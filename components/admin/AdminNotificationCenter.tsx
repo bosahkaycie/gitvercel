@@ -35,6 +35,7 @@ interface AdminNotificationCenterProps {
 }
 
 const READ_NOTIFS_STORAGE_KEY = 'pigl_admin_read_notification_ids';
+const CLEARED_NOTIFS_STORAGE_KEY = 'pigl_admin_cleared_notification_ids';
 
 export const AdminNotificationCenter: React.FC<AdminNotificationCenterProps> = ({
   inquiries = [],
@@ -49,6 +50,14 @@ export const AdminNotificationCenter: React.FC<AdminNotificationCenterProps> = (
   const [readIds, setReadIds] = useState<Set<string>>(() => {
     try {
       const stored = localStorage.getItem(READ_NOTIFS_STORAGE_KEY);
+      return stored ? new Set(JSON.parse(stored)) : new Set();
+    } catch {
+      return new Set();
+    }
+  });
+  const [clearedIds, setClearedIds] = useState<Set<string>>(() => {
+    try {
+      const stored = localStorage.getItem(CLEARED_NOTIFS_STORAGE_KEY);
       return stored ? new Set(JSON.parse(stored)) : new Set();
     } catch {
       return new Set();
@@ -70,11 +79,46 @@ export const AdminNotificationCenter: React.FC<AdminNotificationCenterProps> = (
   };
 
   const markAllAsRead = () => {
-    const allIds = new Set<string>();
+    const allIds = new Set<string>(readIds);
     notifications.forEach(n => allIds.add(n.id));
     setReadIds(allIds);
     try {
       localStorage.setItem(READ_NOTIFS_STORAGE_KEY, JSON.stringify(Array.from(allIds)));
+    } catch {}
+  };
+
+  const clearNotification = (id: string, e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    setClearedIds(prev => {
+      const updated = new Set(prev);
+      updated.add(id);
+      try {
+        localStorage.setItem(CLEARED_NOTIFS_STORAGE_KEY, JSON.stringify(Array.from(updated)));
+      } catch {}
+      return updated;
+    });
+    markAsRead(id);
+  };
+
+  const clearAllNotifications = () => {
+    const updatedCleared = new Set<string>(clearedIds);
+    const updatedRead = new Set<string>(readIds);
+    notifications.forEach(n => {
+      updatedCleared.add(n.id);
+      updatedRead.add(n.id);
+    });
+    setClearedIds(updatedCleared);
+    setReadIds(updatedRead);
+    try {
+      localStorage.setItem(CLEARED_NOTIFS_STORAGE_KEY, JSON.stringify(Array.from(updatedCleared)));
+      localStorage.setItem(READ_NOTIFS_STORAGE_KEY, JSON.stringify(Array.from(updatedRead)));
+    } catch {}
+  };
+
+  const restoreClearedNotifications = () => {
+    setClearedIds(new Set());
+    try {
+      localStorage.removeItem(CLEARED_NOTIFS_STORAGE_KEY);
     } catch {}
   };
 
@@ -221,11 +265,12 @@ const ENTITY_NAV_MAP: Record<string, { tab: string; label: string }> = {
     });
   });
 
-  // Sort descending by timestamp
+  // Sort descending by timestamp and exclude cleared notifications
   notifications.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+  const visibleNotifications = notifications.filter(n => !clearedIds.has(n.id));
 
-  const unreadCount = notifications.filter(n => !n.read).length;
-  const displayedNotifications = filter === 'unread' ? notifications.filter(n => !n.read) : notifications;
+  const unreadCount = visibleNotifications.filter(n => !n.read).length;
+  const displayedNotifications = filter === 'unread' ? visibleNotifications.filter(n => !n.read) : visibleNotifications;
 
   const handleNotificationClick = (item: AdminNotification) => {
     markAsRead(item.id);
@@ -319,15 +364,27 @@ const ENTITY_NAV_MAP: Record<string, { tab: string; label: string }> = {
               )}
             </div>
 
-            {unreadCount > 0 && (
-              <button
-                type="button"
-                onClick={markAllAsRead}
-                className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400 hover:underline"
-              >
-                Mark all read
-              </button>
-            )}
+            <div className="flex items-center space-x-2.5">
+              {unreadCount > 0 && (
+                <button
+                  type="button"
+                  onClick={markAllAsRead}
+                  className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                >
+                  Mark all read
+                </button>
+              )}
+              {visibleNotifications.length > 0 && (
+                <button
+                  type="button"
+                  onClick={clearAllNotifications}
+                  className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
+                  title="Clear all current notifications"
+                >
+                  Clear all
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Filter Tabs */}
@@ -345,7 +402,7 @@ const ENTITY_NAV_MAP: Record<string, { tab: string; label: string }> = {
                   : isDark ? 'text-slate-400 hover:text-white' : 'text-slate-500 hover:text-slate-900'
               }`}
             >
-              All ({notifications.length})
+              All ({visibleNotifications.length})
             </button>
             <button
               type="button"
@@ -368,7 +425,18 @@ const ENTITY_NAV_MAP: Record<string, { tab: string; label: string }> = {
               <div className="py-12 text-center text-xs text-slate-400">
                 <IconCheck className="w-8 h-8 text-emerald-500/40 mx-auto mb-2" />
                 <p className="font-semibold text-slate-500 dark:text-slate-400">All caught up!</p>
-                <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">No unread notifications to display.</p>
+                <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
+                  {filter === 'unread' ? 'No unread notifications to display.' : 'Your notification feed is clear.'}
+                </p>
+                {clearedIds.size > 0 && (
+                  <button
+                    type="button"
+                    onClick={restoreClearedNotifications}
+                    className="mt-3 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                  >
+                    Restore cleared notifications
+                  </button>
+                )}
               </div>
             ) : (
               displayedNotifications.map((item) => (
@@ -409,9 +477,20 @@ const ENTITY_NAV_MAP: Record<string, { tab: string; label: string }> = {
                     </p>
                   </div>
 
-                  {!item.read && (
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0 mt-1.5 shadow-sm shadow-emerald-500"></span>
-                  )}
+                  <div className="flex items-center space-x-1.5 shrink-0 mt-0.5">
+                    {!item.read && (
+                      <span className="w-2 h-2 rounded-full bg-emerald-500 shadow-sm shadow-emerald-500"></span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={(e) => clearNotification(item.id, e)}
+                      title="Dismiss notification"
+                      aria-label="Dismiss notification"
+                      className="opacity-0 group-hover:opacity-100 p-1 rounded-md text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-all cursor-pointer"
+                    >
+                      <IconX className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
               ))
             )}
