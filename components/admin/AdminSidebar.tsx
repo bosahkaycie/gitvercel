@@ -201,16 +201,27 @@ const AdminSidebar: React.FC<AdminSidebarProps> = ({
   const isCampaignManager = user?.role === 'Campaign Manager';
   const isBlogManager = user?.role === 'Blog Manager';
   const SUPER_ADMIN_ONLY_TABS = new Set(['settings', 'seo', 'users', 'navigation', 'page-headers']);
-  const BLOG_MANAGER_TABS = new Set(['blog']);
+  const BLOG_MANAGER_TABS = new Set([
+    'dashboard',
+    'equipment',
+    'clients',
+    'company-profile',
+    'social-links',
+    'blog',
+    'media',
+    'testimonials',
+    'campaigns'
+  ]);
+  const BLOG_MANAGER_GROUPS = new Set(['dashboard', 'website', 'marketing']);
 
   // Role-based navigation:
   // - Campaign Managers are isolated to the Campaign & Lead Capture module
-  // - Blog Managers are isolated strictly to Blog & Publications
+  // - Blog Managers have access to Overview, Blog, Equipment, Clients, Company Profile, Social Links, Media Library, Testimonials & Newsletters
   // - Non-Super Admins (including 'Admin') do not see Super Admin settings, User Management, SEO, or Navigation/Headers
   const visibleNavGroups = navGroups
     .filter(group => {
       if (isCampaignManager) return group.id === 'campaign-engagement';
-      if (isBlogManager) return group.id === 'website';
+      if (isBlogManager) return BLOG_MANAGER_GROUPS.has(group.id);
       if (!isSuperAdmin && group.id === 'settings') return false;
       return true;
     })
@@ -244,9 +255,9 @@ const AdminSidebar: React.FC<AdminSidebarProps> = ({
           href="/admin"
           onClick={(e) => {
             e.preventDefault();
-            handleLinkClick(isCampaignManager ? 'campaign-overview' : isBlogManager ? 'blog' : 'dashboard');
+            handleLinkClick(isCampaignManager ? 'campaign-overview' : 'dashboard');
           }}
-          title={isCampaignManager ? "PIGL Campaigns & Lead Portal" : isBlogManager ? "PIGL Blog & Publications Desk" : "PIGL CMS Dashboard"}
+          title={isCampaignManager ? "PIGL Campaigns & Lead Portal" : isBlogManager ? "PIGL Blog & Content Portal" : "PIGL CMS Dashboard"}
           className="flex items-center space-x-2.5 focus:outline-none group overflow-hidden"
         >
           {!isCollapsed ? (

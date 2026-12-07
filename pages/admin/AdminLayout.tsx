@@ -102,14 +102,25 @@ const AdminLayout: React.FC = () => {
     } catch {}
   };
 
-  const BLOG_ALLOWED_TABS = ['blog', 'profile'];
+  const BLOG_ALLOWED_TABS = [
+    'dashboard',
+    'equipment',
+    'clients',
+    'company-profile',
+    'social-links',
+    'blog',
+    'media',
+    'testimonials',
+    'campaigns',
+    'profile'
+  ];
 
   // Route protection for dedicated Campaign Managers & Blog Managers
   useEffect(() => {
     if (isCampaignManager && !CAMPAIGN_ALLOWED_TABS.includes(currentTab)) {
       handleTabChange('campaign-overview');
     } else if (isBlogManager && !BLOG_ALLOWED_TABS.includes(currentTab)) {
-      handleTabChange('blog');
+      handleTabChange('dashboard');
     }
   }, [isCampaignManager, isBlogManager, currentTab]);
 
@@ -370,7 +381,7 @@ const AdminLayout: React.FC = () => {
       );
     }
 
-    // Strict isolation guard: Blog Managers can ONLY access Blog & Publications (and their own Profile)
+    // Strict isolation guard: Blog Managers can ONLY access their permitted content & marketing modules
     if (isBlogManager && !BLOG_ALLOWED_TABS.includes(currentTab)) {
       return (
         <AdminBlog

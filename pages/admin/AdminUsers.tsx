@@ -37,9 +37,9 @@ const ROLE_PERMISSIONS: Record<AdminRole, { title: string; description: string; 
     badges: ['Careers & Shortlisting', 'Inquiries & Vendors', 'Campaigns & Leads', 'Content & Media', 'No Delete Rights', 'No System Settings']
   },
   'Blog Manager': {
-    title: 'Blog & Content Manager (Dedicated Blog Desk)',
-    description: 'Dedicated blog publishing desk. Can create, draft, edit, upload cover images, and publish articles in Blog & Publications ONLY — isolated from all other CMS modules, inquiries, careers, and settings. Can be upgraded to a broader role anytime.',
-    badges: ['Blog & Publications ONLY', 'Draft & Publish Articles', 'Upload Blog Images', 'No Delete Rights', 'Upgradeable Role']
+    title: 'Blog & Content Manager (Blog, Media & Marketing Desk)',
+    description: 'Manages Overview, Blog & Publications, Equipment Catalog, Client Organisations, Company Profile Doc, Social Media Links, Media Library, Client Testimonials, and Newsletter Subscriptions — without access to Careers, Inquiries, Vendors, Event Campaigns, or System Settings.',
+    badges: ['Overview & Blog', 'Equipment Catalog', 'Testimonials & Newsletter', 'Clients & Profile Doc', 'Social & Media Library', 'No Delete Rights']
   },
   'Campaign Manager': {
     title: 'Campaign Officer / Manager (Dedicated Event & Lead Desk)',
@@ -575,7 +575,7 @@ Role: ${role} (${ROLE_PERMISSIONS[role].title})`;
                 >
                   <option value="Super Admin">Super Admin (Full System &amp; Database Authority)</option>
                   <option value="Admin">Admin (Operations &amp; Management - No Delete or System Settings)</option>
-                  <option value="Blog Manager">Blog &amp; Content Manager (Dedicated Blog Desk - Blog &amp; Publications ONLY)</option>
+                  <option value="Blog Manager">Blog &amp; Content Manager (Overview, Blog, Equipment, Clients, Profile Doc, Social, Media, Testimonials &amp; Newsletter)</option>
                   <option value="Campaign Manager">Campaign Officer / Manager (Dedicated Event Desk - Campaigns, Forms, Emails &amp; Leads ONLY)</option>
                   <option value="Content Editor">Content Administrator (Content Editor - Services, Blog, Sliders &amp; Media)</option>
                   <option value="Inquiries Manager">Manager (Inquiries Desk - Client RFPs &amp; Consultations Desk)</option>
