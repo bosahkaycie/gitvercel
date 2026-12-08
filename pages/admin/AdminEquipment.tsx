@@ -27,6 +27,7 @@ import {
   IconExternal,
   IconEye,
 } from '../../components/admin/AdminIcons';
+import { exportEquipmentCatalogPdf } from '../../utils/equipmentPdfExporter';
 
 interface AdminEquipmentProps {
   adminEmail?: string;
@@ -84,6 +85,10 @@ const AdminEquipment: React.FC<AdminEquipmentProps> = ({
   const [validityHours, setValidityHours] = useState<number>(168); // 7 days default
   const [customExpiryDate, setCustomExpiryDate] = useState('');
   const [isCreatingLink, setIsCreatingLink] = useState(false);
+
+  // PDF Catalog Export
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const [pdfProgress, setPdfProgress] = useState<string>('');
 
   const showToast = (message: string, type: 'success' | 'error' | 'info' = 'success') => {
     setToast({ message, type });
@@ -278,6 +283,32 @@ const AdminEquipment: React.FC<AdminEquipmentProps> = ({
     document.body.removeChild(a);
   };
 
+  const handleExportPdf = async () => {
+    const publishedItems = items.filter((i) => i.status === 'published');
+    const targetItems = publishedItems.length > 0 ? publishedItems : items;
+    if (targetItems.length === 0) {
+      showToast('Add at least one equipment item before exporting PDF.', 'error');
+      return;
+    }
+
+    setIsExportingPdf(true);
+    setPdfProgress('Preparing PDF...');
+    try {
+      const fileName = await exportEquipmentCatalogPdf(targetItems, {
+        title: 'Technical Equipment Catalog',
+        onProgress: (current, total) => {
+          setPdfProgress(current < total ? `Exporting (${current}/${total})...` : 'Building PDF...');
+        },
+      });
+      showToast(`Downloaded ${fileName} (${targetItems.length} items)`);
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to generate equipment PDF.', 'error');
+    } finally {
+      setIsExportingPdf(false);
+      setPdfProgress('');
+    }
+  };
+
   const filteredItems = items.filter((item) => {
     const matchesCat = categoryFilter === 'All' || item.category === categoryFilter;
     const matchesStatus = statusFilter === 'all' || item.status === statusFilter;
@@ -325,6 +356,21 @@ const AdminEquipment: React.FC<AdminEquipmentProps> = ({
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap">
+          <button
+            type="button"
+            onClick={handleExportPdf}
+            disabled={isExportingPdf || items.length === 0}
+            title="Download the entire equipment catalog as a client-ready PDF document"
+            className={`px-3.5 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+              isDark
+                ? 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-200'
+                : 'bg-white hover:bg-slate-50 border-slate-300 text-slate-800'
+            }`}
+          >
+            <IconDownload className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+            <span>{isExportingPdf ? (pdfProgress || 'Generating PDF...') : 'Download PDF Catalog'}</span>
+          </button>
+
           <button
             type="button"
             onClick={() => setIsShareModalOpen(true)}
