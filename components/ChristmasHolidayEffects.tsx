@@ -1,4 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, lazy, Suspense } from 'react';
+
+const HolidayArcadeModal = lazy(() => import('./HolidayArcadeModal'));
 
 interface ChristmasHolidayEffectsProps {
   greetingText?: string;
@@ -265,6 +267,7 @@ const ChristmasHolidayEffects: React.FC<ChristmasHolidayEffectsProps> = () => {
   const [perchIndex, setPerchIndex] = useState<number>(0);
   const [facingLeft, setFacingLeft] = useState<boolean>(false);
   const [isFlying, setIsFlying] = useState<boolean>(false);
+  const [isArcadeOpen, setIsArcadeOpen] = useState<boolean>(false);
   const flyTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -680,9 +683,30 @@ const ChristmasHolidayEffects: React.FC<ChristmasHolidayEffectsProps> = () => {
                 <GoldenReindeer x={302} y={36} scale={1.08} delaySec={0} isFlying={isFlying} />
               </svg>
             </div>
+            {/* Compact Holiday Arcade Launcher Pill */}
+            <div className="flex justify-center mt-1">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setIsArcadeOpen(true);
+                }}
+                className="px-3 py-1 rounded-full bg-slate-950/90 hover:bg-slate-900 border border-amber-400/55 text-amber-200 hover:text-amber-100 text-[10.5px] font-bold tracking-wide shadow-lg backdrop-blur-xs transition-all hover:scale-105 cursor-pointer flex items-center gap-1.5"
+              >
+                <span>✨</span>
+                <span>Play Holiday Games</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
+
+      {/* Lazy-Loaded 4-Division PIGL Holiday Mission Arcade */}
+      {isArcadeOpen && (
+        <Suspense fallback={null}>
+          <HolidayArcadeModal isOpen={isArcadeOpen} onClose={() => setIsArcadeOpen(false)} />
+        </Suspense>
+      )}
     </>
   );
 };
