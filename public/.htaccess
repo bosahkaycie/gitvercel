@@ -144,6 +144,7 @@ Options -Indexes
   RewriteCond %{REQUEST_URI} ^/api/equipment/?$ [NC]
   RewriteCond %{DOCUMENT_ROOT}/api/equipment.php -f
   RewriteRule ^api/equipment/?$ /api/equipment.php [L,QSA]
+RewriteRule ^api/blog-analytics/?$ /api/blog-analytics.php [L,QSA]
 
   RewriteCond %{REQUEST_URI} ^/interview-pass/?$ [NC]
   RewriteCond %{DOCUMENT_ROOT}/interview-pass.php -f

@@ -1,6 +1,12 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { CMSBlogPost } from '../../types';
 import AdminBlogEditor from './AdminBlogEditor';
+import AdminBlogAnalytics from '../../components/admin/AdminBlogAnalytics';
+import {
+  BlogAnalyticsSummary,
+  fetchBlogAnalyticsSummary,
+  formatReadDuration,
+} from '../../lib/blogAnalytics';
 import {
   IconBlog,
   IconPlus,
@@ -8,7 +14,8 @@ import {
   IconTrash,
   IconSearch,
   IconExternal,
-  IconCheck
+  IconCheck,
+  IconTrendingUp
 } from '../../components/admin/AdminIcons';
 
 interface AdminBlogProps {
@@ -30,11 +37,46 @@ const AdminBlog: React.FC<AdminBlogProps> = ({
 }) => {
   const [editingPost, setEditingPost] = useState<CMSBlogPost | null>(null);
   const [isCreating, setIsCreating] = useState(false);
+  const [activeSubTab, setActiveSubTab] = useState<'articles' | 'analytics'>('articles');
+  const [analyticsDays, setAnalyticsDays] = useState<'7' | '30' | '90' | 'all'>('30');
+  const [analyticsSummary, setAnalyticsSummary] = useState<BlogAnalyticsSummary | null>(null);
+  const [analyticsLoading, setAnalyticsLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterCategory, setFilterCategory] = useState<string>('All');
   const [filterStatus, setFilterStatus] = useState<string>('All');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+
+  const loadAnalytics = useCallback(async (days: '7' | '30' | '90' | 'all') => {
+    setAnalyticsLoading(true);
+    try {
+      const data = await fetchBlogAnalyticsSummary(days);
+      setAnalyticsSummary(data);
+    } catch {
+      // Non-blocking: keep UI responsive even if analytics table is initializing
+    } finally {
+      setAnalyticsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadAnalytics(analyticsDays);
+  }, [analyticsDays, loadAnalytics]);
+
+  const statsBySlug = useMemo(() => {
+    const map = new Map<string, { views: number; unique_readers: number; avg_read_seconds: number; completion_rate: number }>();
+    (analyticsSummary?.perArticle || []).forEach((row) => {
+      if (row.post_slug) {
+        map.set(row.post_slug, {
+          views: row.views,
+          unique_readers: row.unique_readers,
+          avg_read_seconds: row.avg_read_seconds,
+          completion_rate: row.completion_rate,
+        });
+      }
+    });
+    return map;
+  }, [analyticsSummary]);
 
   const isDark = theme === 'dark';
 
@@ -146,6 +188,79 @@ const AdminBlog: React.FC<AdminBlogProps> = ({
         </div>
       )}
 
+      {/* Sub-navigation Tabs: Articles | Analytics & Insights */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div
+          className={`inline-flex rounded-xl p-1 border ${
+            isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-2xs'
+          }`}
+        >
+          <button
+            type="button"
+            onClick={() => setActiveSubTab('articles')}
+            className={`px-3.5 py-2 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+              activeSubTab === 'articles'
+                ? 'bg-emerald-700 text-white shadow-2xs'
+                : isDark
+                ? 'text-slate-400 hover:text-white'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <IconBlog className="w-3.5 h-3.5" />
+            <span>Articles ({counts.total})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveSubTab('analytics')}
+            className={`px-3.5 py-2 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+              activeSubTab === 'analytics'
+                ? 'bg-emerald-700 text-white shadow-2xs'
+                : isDark
+                ? 'text-slate-400 hover:text-white'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <IconTrendingUp className="w-3.5 h-3.5" />
+            <span>Analytics &amp; Insights</span>
+            {(analyticsSummary?.overview?.article_views ?? 0) > 0 && (
+              <span
+                className={`ml-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-bold ${
+                  activeSubTab === 'analytics'
+                    ? 'bg-emerald-800 text-emerald-100'
+                    : isDark
+                    ? 'bg-slate-800 text-emerald-400'
+                    : 'bg-emerald-50 text-emerald-700'
+                }`}
+              >
+                {analyticsSummary?.overview?.article_views} views
+              </span>
+            )}
+          </button>
+        </div>
+
+        {activeSubTab === 'analytics' && (
+          <button
+            type="button"
+            onClick={() => setIsCreating(true)}
+            className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold uppercase tracking-wider shadow-xs transition-all flex items-center space-x-2 shrink-0 cursor-pointer"
+          >
+            <IconPlus className="w-4 h-4" />
+            <span>Write Article</span>
+          </button>
+        )}
+      </div>
+
+      {activeSubTab === 'analytics' ? (
+        <AdminBlogAnalytics
+          summary={analyticsSummary}
+          loading={analyticsLoading}
+          days={analyticsDays}
+          onChangeDays={setAnalyticsDays}
+          onRefresh={() => loadAnalytics(analyticsDays)}
+          theme={theme}
+        />
+      ) : (
+        <>
       {/* Compact Toolbar: Search + Category Dropdown + Status Dropdown + Write Button */}
       <div
         className={`p-3.5 rounded-2xl border shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-3 ${
@@ -257,6 +372,7 @@ const AdminBlog: React.FC<AdminBlogProps> = ({
               const isDraft = post.status !== 'published';
               const isBusy = busyId === post.id;
               const previewHref = isDraft ? `/blog/${post.slug}?preview=1` : `/blog/${post.slug}`;
+              const artStats = statsBySlug.get(post.slug);
 
               return (
                 <div
@@ -312,6 +428,16 @@ const AdminBlog: React.FC<AdminBlogProps> = ({
                             year: 'numeric'
                           })}
                         </span>
+                        {artStats && (
+                          <>
+                            <span className="text-slate-300 dark:text-slate-700">&bull;</span>
+                            <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+                              {artStats.views} {artStats.views === 1 ? 'view' : 'views'} &middot; {artStats.unique_readers}{' '}
+                              {artStats.unique_readers === 1 ? 'reader' : 'readers'}
+                              {artStats.avg_read_seconds > 0 && ` · ${formatReadDuration(artStats.avg_read_seconds)} avg`}
+                            </span>
+                          </>
+                        )}
                         <span className="hidden xl:inline text-slate-300 dark:text-slate-700">&bull;</span>
                         <span
                           className={`hidden xl:inline font-mono text-[11px] truncate max-w-[220px] ${
@@ -418,6 +544,8 @@ const AdminBlog: React.FC<AdminBlogProps> = ({
           </div>
         )}
       </div>
+        </>
+      )}
     </div>
   );
 };

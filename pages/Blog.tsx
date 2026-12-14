@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { useBlogPosts, usePageHeaders } from '../hooks/useSupabaseData';
+import { useBlogHubTracker } from '../lib/blogAnalytics';
 import ConferenceKeynoteImg from '../assets/pigl_conference_keynote.jpg';
 import InternationalPartnerImg from '../assets/pigl_international_partner.jpg';
 import FieldTeamSwampImg from '../assets/pigl_field_team_swamp.jpg';
@@ -12,6 +13,7 @@ const Blog: React.FC = () => {
   const [emailSubscribe, setEmailSubscribe] = useState<string>('');
   const [subscribed, setSubscribed] = useState<boolean>(false);
   const { posts, loading } = useBlogPosts(selectedCategory === 'All' ? undefined : selectedCategory);
+  useBlogHubTracker();
   const { getPageHeader } = usePageHeaders();
   const pageHeader = getPageHeader('blog');
   const breadcrumbImage = pageHeader.effective_image || ConferenceKeynoteImg;

@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { useBlogPost, useBlogPosts, parseGalleryFromContent } from '../hooks/useSupabaseData';
+import { useArticleReadingTracker } from '../lib/blogAnalytics';
 import { applyBlogPostSEO } from '../utils/seo';
 import ReflectiveEnergyLine from '../components/ReflectiveEnergyLine';
 
@@ -24,6 +25,7 @@ const BlogPost: React.FC<BlogPostProps> = ({ currentPath }) => {
 
   const { post, loading } = useBlogPost(slug, allowDraftPreview);
   const { posts: allPosts } = useBlogPosts();
+  useArticleReadingTracker(post, allowDraftPreview);
   const [scrollProgress, setScrollProgress] = useState(0);
   const [copied, setCopied] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
