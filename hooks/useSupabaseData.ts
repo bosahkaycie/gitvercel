@@ -1508,7 +1508,11 @@ export const useBlogPosts = (category?: string, adminMode = false) => {
 
       // Always treat the live database response as the source of truth — including an empty list
       // after all articles have been deleted (never resurrect FALLBACK_BLOGS or stale localStorage).
-      const liveRows = Array.isArray(data) ? (data as CMSBlogPost[]).map(enrichBlogWithGallery) : [];
+      let liveRows = Array.isArray(data) ? (data as CMSBlogPost[]).map(enrichBlogWithGallery) : [];
+      // Defense-in-depth: never expose draft or archived articles on the public website frontend
+      if (!adminMode) {
+        liveRows = liveRows.filter(p => p.status === 'published');
+      }
       setPosts(liveRows);
       if (adminMode && (!category || category === 'All')) {
         saveStoredBlogs(liveRows);
@@ -1621,9 +1625,11 @@ export const useBlogPosts = (category?: string, adminMode = false) => {
   return { posts, loading, error, reload: fetchPosts, savePost, deletePost };
 };
 
-export const useBlogPost = (slugOrId: string) => {
-  const { posts, loading, error } = useBlogPosts(undefined, true);
-  const post = posts.find(p => p.slug === slugOrId || p.id === slugOrId);
+export const useBlogPost = (slugOrId: string, allowDraftPreview = false) => {
+  const { posts, loading, error } = useBlogPosts(undefined, allowDraftPreview);
+  const post = posts.find(
+    p => (p.slug === slugOrId || p.id === slugOrId) && (allowDraftPreview || p.status === 'published')
+  );
   return { post, loading, error };
 };
 

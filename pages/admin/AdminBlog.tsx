@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { CMSBlogPost } from '../../types';
 import AdminBlogEditor from './AdminBlogEditor';
 import {
@@ -6,8 +6,9 @@ import {
   IconPlus,
   IconEdit,
   IconTrash,
-  IconEye,
-  IconExternal
+  IconSearch,
+  IconExternal,
+  IconCheck
 } from '../../components/admin/AdminIcons';
 
 interface AdminBlogProps {
@@ -15,6 +16,7 @@ interface AdminBlogProps {
   loading: boolean;
   onSave: (post: Partial<CMSBlogPost> & { title: string; content: string }) => Promise<any>;
   onDelete: (id: string) => Promise<any>;
+  canDelete?: boolean;
   theme?: 'light' | 'dark';
 }
 
@@ -23,27 +25,101 @@ const AdminBlog: React.FC<AdminBlogProps> = ({
   loading,
   onSave,
   onDelete,
+  canDelete = false,
   theme = 'light'
 }) => {
   const [editingPost, setEditingPost] = useState<CMSBlogPost | null>(null);
   const [isCreating, setIsCreating] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
   const [filterCategory, setFilterCategory] = useState<string>('All');
   const [filterStatus, setFilterStatus] = useState<string>('All');
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
 
   const isDark = theme === 'dark';
 
   const categories = ['All', 'Technical Updates', 'Project Milestones', 'Industry Insights', 'HSSEQ & Safety', 'Company News'];
 
-  const filtered = posts.filter(p => {
-    if (filterCategory !== 'All' && p.category !== filterCategory) return false;
-    if (filterStatus !== 'All' && p.status !== filterStatus) return false;
-    return true;
-  });
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 3500);
+  };
+
+  const counts = useMemo(() => {
+    const published = posts.filter(p => p.status === 'published').length;
+    const draft = posts.filter(p => p.status === 'draft').length;
+    const archived = posts.filter(p => p.status === 'archived').length;
+    return { total: posts.length, published, draft, archived };
+  }, [posts]);
+
+  const filtered = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return posts.filter(p => {
+      if (filterCategory !== 'All' && p.category !== filterCategory) return false;
+      if (filterStatus !== 'All' && p.status !== filterStatus) return false;
+      if (q) {
+        const hay = `${p.title || ''} ${p.author || ''} ${p.slug || ''} ${p.category || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [posts, filterCategory, filterStatus, searchQuery]);
 
   const handleSaveAndClose = async (payload: any) => {
     await onSave(payload);
     setEditingPost(null);
     setIsCreating(false);
+  };
+
+  const handleToggleStatus = async (post: CMSBlogPost, nextStatus: 'published' | 'draft') => {
+    setBusyId(post.id);
+    try {
+      await onSave({
+        ...post,
+        status: nextStatus,
+        featured: nextStatus === 'draft' ? false : post.featured,
+      });
+      showToast(
+        nextStatus === 'draft'
+          ? `"${post.title}" moved to Draft and hidden from the live website.`
+          : `"${post.title}" published live on the website.`
+      );
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDeleteOrUnpublish = async (post: CMSBlogPost) => {
+    if (post.status === 'published') {
+      if (
+        confirm(
+          `Remove "${post.title}" from the live website and move it to Draft?\n\nIt will remain safely in your Drafts list and will NOT appear on the public website.`
+        )
+      ) {
+        await handleToggleStatus(post, 'draft');
+      }
+      return;
+    }
+
+    // Already a draft/archived article
+    if (!canDelete) {
+      showToast('This article is already in Draft and hidden from the public website.');
+      return;
+    }
+
+    if (
+      confirm(
+        `Permanently delete draft "${post.title}" from the database? This cannot be undone.`
+      )
+    ) {
+      setBusyId(post.id);
+      try {
+        await onDelete(post.id);
+        showToast(`Draft "${post.title}" permanently deleted.`);
+      } finally {
+        setBusyId(null);
+      }
+    }
   };
 
   if (isCreating || editingPost) {
@@ -61,54 +137,102 @@ const AdminBlog: React.FC<AdminBlogProps> = ({
   }
 
   return (
-    <div className={`space-y-6 font-sans ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>
-      {/* Filter Tabs & Primary Action (No Duplicate Title) */}
-      <div className={`flex flex-wrap items-center justify-between gap-4 border-b pb-4 ${isDark ? 'border-slate-800' : 'border-slate-200'}`}>
-        <div className="flex flex-wrap items-center gap-2">
-          {categories.map((cat) => (
-            <button
-              key={cat}
-              onClick={() => setFilterCategory(cat)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                filterCategory === cat
-                  ? (isDark ? 'bg-emerald-600 text-white' : 'bg-emerald-800 text-white')
-                  : (isDark ? 'bg-slate-800 text-slate-300 hover:bg-slate-700' : 'bg-slate-100 text-slate-700 hover:bg-slate-200')
-              }`}
-            >
-              {cat}
-            </button>
-          ))}
+    <div className={`space-y-5 font-sans ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>
+      {/* Toast feedback */}
+      {toast && (
+        <div className="fixed bottom-6 right-6 z-50 px-4 py-3 rounded-xl bg-slate-900 border border-emerald-700/60 text-white text-xs font-semibold shadow-xl flex items-center gap-2">
+          <IconCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+          <span>{toast}</span>
         </div>
+      )}
 
-        <div className="flex items-center space-x-2">
-          <span className={`text-xs sm:text-sm font-semibold ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>Status:</span>
+      {/* Compact Toolbar: Search + Category Dropdown + Status Dropdown + Write Button */}
+      <div
+        className={`p-3.5 rounded-2xl border shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-3 ${
+          isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'
+        }`}
+      >
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1 min-w-0">
+          {/* Search */}
+          <div className="relative flex-1 min-w-[200px] sm:max-w-xs">
+            <IconSearch className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search articles, author, or slug..."
+              className={`w-full pl-9 pr-3 py-2 text-xs rounded-xl border focus:outline-none focus:ring-1 focus:ring-emerald-600 ${
+                isDark
+                  ? 'bg-slate-800 border-slate-700 text-white placeholder:text-slate-400'
+                  : 'bg-slate-50 border-slate-200 text-slate-900 placeholder:text-slate-400'
+              }`}
+            />
+          </div>
+
+          {/* Category Dropdown */}
+          <select
+            value={filterCategory}
+            onChange={(e) => setFilterCategory(e.target.value)}
+            aria-label="Filter by category"
+            className={`px-3 py-2 text-xs rounded-xl border font-semibold focus:outline-none focus:ring-1 focus:ring-emerald-600 cursor-pointer ${
+              isDark ? 'bg-slate-800 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-800'
+            }`}
+          >
+            {categories.map((cat) => (
+              <option key={cat} value={cat}>
+                {cat === 'All' ? `All Categories (${counts.total})` : cat}
+              </option>
+            ))}
+          </select>
+
+          {/* Status Dropdown */}
           <select
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value)}
-            className={`px-3 py-1.5 text-xs sm:text-sm border rounded-xl font-semibold focus:outline-none focus:ring-1 focus:ring-emerald-500 ${
-              isDark ? 'bg-slate-800 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
+            aria-label="Filter by status"
+            className={`px-3 py-2 text-xs rounded-xl border font-semibold focus:outline-none focus:ring-1 focus:ring-emerald-600 cursor-pointer ${
+              isDark ? 'bg-slate-800 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-800'
             }`}
           >
-            <option value="All">All Statuses</option>
-            <option value="published">Published Only</option>
-            <option value="draft">Draft Only</option>
-            <option value="archived">Archived Only</option>
+            <option value="All">All Statuses ({counts.total})</option>
+            <option value="published">Published ({counts.published})</option>
+            <option value="draft">Drafts ({counts.draft})</option>
+            {counts.archived > 0 && <option value="archived">Archived ({counts.archived})</option>}
           </select>
         </div>
 
         <button
+          type="button"
           onClick={() => setIsCreating(true)}
-          className="px-4 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold uppercase tracking-wider shadow-xs transition-all flex items-center space-x-2 shrink-0 cursor-pointer"
+          className="px-4 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold uppercase tracking-wider shadow-xs transition-all flex items-center justify-center space-x-2 shrink-0 cursor-pointer"
         >
           <IconPlus className="w-4 h-4" />
           <span>Write Article</span>
         </button>
       </div>
 
-      {/* Posts Table */}
-      <div className={`border rounded-2xl shadow-xs overflow-hidden transition-colors ${
-        isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'
-      }`}>
+      {/* Summary Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-slate-500 dark:text-slate-400">
+        <div className="flex items-center gap-3">
+          <span>
+            Showing <strong className={isDark ? 'text-white' : 'text-slate-800'}>{filtered.length}</strong> of{' '}
+            <strong className={isDark ? 'text-white' : 'text-slate-800'}>{counts.total}</strong> articles
+          </span>
+          <span className="text-slate-300 dark:text-slate-700">&bull;</span>
+          <span className="text-emerald-700 dark:text-emerald-400 font-semibold">{counts.published} Live</span>
+          <span className="text-amber-700 dark:text-amber-400 font-semibold">{counts.draft} Draft</span>
+        </div>
+        <span className="text-[11px] text-slate-400">
+          Draft articles are hidden from the public website.
+        </span>
+      </div>
+
+      {/* Zero-Overflow Responsive Article List */}
+      <div
+        className={`border rounded-2xl shadow-xs overflow-hidden transition-colors ${
+          isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'
+        }`}
+      >
         {loading ? (
           <div className="p-12 text-center text-slate-400 text-sm font-medium">
             <svg className="animate-spin h-6 w-6 text-emerald-500 mx-auto mb-2" viewBox="0 0 24 24">
@@ -118,112 +242,179 @@ const AdminBlog: React.FC<AdminBlogProps> = ({
             Loading articles from database...
           </div>
         ) : filtered.length === 0 ? (
-          <div className="p-12 text-center text-slate-400 text-sm font-medium">
-            No articles found matching your filter criteria. Click "Write New Article" to publish one.
+          <div className="p-12 text-center space-y-2">
+            <IconBlog className="w-8 h-8 text-slate-300 dark:text-slate-700 mx-auto" />
+            <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">
+              No articles match your current filter.
+            </p>
+            <p className="text-xs text-slate-400">
+              Click &ldquo;Write Article&rdquo; to create a new publication.
+            </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs sm:text-sm">
-              <thead className={`border-b text-xs font-bold uppercase tracking-wider ${
-                isDark ? 'bg-slate-800/60 border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-700'
-              }`}>
-                <tr>
-                  <th className="py-3.5 px-4 sm:px-5">Article</th>
-                  <th className="py-3.5 px-4 sm:px-5">Category</th>
-                  <th className="py-3.5 px-4 sm:px-5">Author</th>
-                  <th className="py-3.5 px-4 sm:px-5">Date</th>
-                  <th className="py-3.5 px-4 sm:px-5">Status</th>
-                  <th className="py-3.5 px-4 sm:px-5 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className={`divide-y ${isDark ? 'divide-slate-800 text-slate-200' : 'divide-slate-100 text-slate-800'}`}>
-                {filtered.map((post) => (
-                  <tr key={post.id} className={`transition-colors ${isDark ? 'hover:bg-slate-800/50' : 'hover:bg-slate-50/80'}`}>
-                    <td className="py-4 px-4 sm:px-5">
-                      <div className="flex items-center space-x-3.5">
-                        <div className={`w-12 h-10 rounded-xl overflow-hidden border flex-shrink-0 ${
-                          isDark ? 'border-slate-700 bg-slate-800' : 'border-slate-200 bg-slate-100'
-                        }`}>
-                          <img
-                            src={post.featured_image || '/assets/IMG_6170.jpg'}
-                            alt={post.title}
-                            className="w-full h-full object-cover"
-                          />
-                        </div>
-                        <div className="max-w-md">
-                          <p className={`font-bold line-clamp-1 ${isDark ? 'text-white' : 'text-slate-900'}`}>{post.title}</p>
-                          <p className={`text-xs font-mono mt-0.5 truncate font-medium ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>/blog/{post.slug}</p>
-                        </div>
+          <div className={`divide-y ${isDark ? 'divide-slate-800' : 'divide-slate-100'}`}>
+            {filtered.map((post) => {
+              const isDraft = post.status !== 'published';
+              const isBusy = busyId === post.id;
+              const previewHref = isDraft ? `/blog/${post.slug}?preview=1` : `/blog/${post.slug}`;
+
+              return (
+                <div
+                  key={post.id}
+                  className={`p-4 sm:px-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 transition-colors ${
+                    isDark ? 'hover:bg-slate-800/40' : 'hover:bg-slate-50/80'
+                  }`}
+                >
+                  {/* Left: Thumbnail + Title + Inline Metadata */}
+                  <div className="flex items-start sm:items-center gap-3.5 min-w-0 flex-1">
+                    <div
+                      className={`w-16 h-12 rounded-xl overflow-hidden border shrink-0 ${
+                        isDark ? 'border-slate-700 bg-slate-800' : 'border-slate-200 bg-slate-100'
+                      }`}
+                    >
+                      <img
+                        src={post.featured_image || '/assets/IMG_6170.jpg'}
+                        alt={post.title}
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3
+                          className={`text-sm font-bold truncate max-w-full ${
+                            isDark ? 'text-white' : 'text-slate-900'
+                          }`}
+                          title={post.title}
+                        >
+                          {post.title}
+                        </h3>
                       </div>
-                    </td>
-                    <td className="py-4 px-4 sm:px-5">
-                      <span className={`px-2.5 py-1 rounded-md text-xs font-semibold border ${
-                        isDark ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-800'
-                      }`}>
-                        {post.category}
-                      </span>
-                    </td>
-                    <td className={`py-4 px-4 sm:px-5 font-medium ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                      {post.author}
-                    </td>
-                    <td className={`py-4 px-4 sm:px-5 whitespace-nowrap text-xs font-mono font-medium ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                      {new Date(post.published_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
-                    </td>
-                    <td className="py-4 px-4 sm:px-5">
-                      <div className="flex items-center space-x-1.5">
-                        <span className={`px-2.5 py-1 rounded-md text-xs font-bold uppercase border ${
-                          post.status === 'published'
-                            ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950/80 dark:text-emerald-300 border-emerald-300/60 dark:border-emerald-700/50'
-                            : post.status === 'draft'
-                            ? 'bg-amber-100 text-amber-900 dark:bg-amber-950/80 dark:text-amber-300 border-amber-300/60 dark:border-amber-700/50'
-                            : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border-slate-300 dark:border-slate-700'
-                        }`}>
-                          {post.status}
+
+                      <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
+                        <span
+                          className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border whitespace-nowrap ${
+                            isDark
+                              ? 'bg-slate-800 border-slate-700 text-slate-300'
+                              : 'bg-slate-100 border-slate-200 text-slate-700'
+                          }`}
+                        >
+                          {post.category}
                         </span>
-                        {post.featured && (
-                          <span className="px-2 py-0.5 rounded-md text-xs font-bold uppercase bg-purple-100 text-purple-900 dark:bg-purple-950/80 dark:text-purple-300 border border-purple-300/60 dark:border-purple-700/50">
-                            Featured
-                          </span>
-                        )}
+                        <span className={`font-medium whitespace-nowrap ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+                          {post.author}
+                        </span>
+                        <span className="text-slate-300 dark:text-slate-700">&bull;</span>
+                        <span className={`font-mono text-[11px] whitespace-nowrap ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                          {new Date(post.published_at).toLocaleDateString('en-GB', {
+                            day: 'numeric',
+                            month: 'short',
+                            year: 'numeric'
+                          })}
+                        </span>
+                        <span className="hidden xl:inline text-slate-300 dark:text-slate-700">&bull;</span>
+                        <span
+                          className={`hidden xl:inline font-mono text-[11px] truncate max-w-[220px] ${
+                            isDark ? 'text-slate-500' : 'text-slate-400'
+                          }`}
+                          title={`/blog/${post.slug}`}
+                        >
+                          /blog/{post.slug}
+                        </span>
                       </div>
-                    </td>
-                    <td className="py-4 px-4 sm:px-5 text-right space-x-2 whitespace-nowrap">
+                    </div>
+                  </div>
+
+                  {/* Right: Status Pills + Always-Visible Action Buttons */}
+                  <div className="flex flex-wrap items-center justify-between lg:justify-end gap-2 shrink-0">
+                    {/* Status Badges */}
+                    <div className="flex items-center gap-1.5 mr-1">
+                      <span
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold uppercase tracking-wide border ${
+                          post.status === 'published'
+                            ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
+                            : post.status === 'draft'
+                            ? 'bg-amber-50 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300 border-amber-200 dark:border-amber-800/60'
+                            : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                        }`}
+                      >
+                        {post.status}
+                      </span>
+                      {post.featured && post.status === 'published' && (
+                        <span className="px-2 py-1 rounded-lg text-[11px] font-bold uppercase tracking-wide bg-purple-50 text-purple-800 dark:bg-purple-950/80 dark:text-purple-300 border border-purple-200 dark:border-purple-800/60">
+                          Featured
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Action Buttons */}
+                    <div className="flex items-center gap-1.5">
                       <a
-                        href={`/blog/${post.slug}`}
+                        href={previewHref}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center space-x-1 px-3 py-1.5 text-slate-600 hover:text-emerald-700 dark:text-slate-400 dark:hover:text-emerald-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-xs font-bold transition-colors"
+                        title={isDraft ? 'Admin Draft Preview (not visible to public)' : 'View live article on website'}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                          isDark
+                            ? 'border-slate-700 text-slate-300 hover:bg-slate-800 hover:text-white'
+                            : 'border-slate-200 text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                        }`}
                       >
                         <IconExternal className="w-3.5 h-3.5" />
-                        <span>Preview</span>
+                        <span>{isDraft ? 'Draft Preview' : 'View'}</span>
                       </a>
+
                       <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => handleToggleStatus(post, isDraft ? 'published' : 'draft')}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer disabled:opacity-50 ${
+                          isDraft
+                            ? 'bg-emerald-700 hover:bg-emerald-800 text-white border-emerald-700'
+                            : isDark
+                            ? 'bg-amber-950/60 hover:bg-amber-900/80 text-amber-300 border-amber-800/60'
+                            : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200'
+                        }`}
+                      >
+                        <span>{isBusy ? '...' : isDraft ? 'Publish' : 'Unpublish'}</span>
+                      </button>
+
+                      <button
+                        type="button"
                         onClick={() => setEditingPost(post)}
-                        className={`inline-flex items-center space-x-1 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-                          isDark 
-                            ? 'bg-emerald-950/80 hover:bg-emerald-800 text-emerald-300 border border-emerald-800/50' 
-                            : 'bg-emerald-50 hover:bg-emerald-700 text-emerald-800 hover:text-white border border-emerald-200'
+                        className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                          isDark
+                            ? 'bg-emerald-950/80 hover:bg-emerald-800 text-emerald-300 border-emerald-800/50'
+                            : 'bg-emerald-50 hover:bg-emerald-700 text-emerald-800 hover:text-white border-emerald-200'
                         }`}
                       >
                         <IconEdit className="w-3.5 h-3.5" />
                         <span>Edit</span>
                       </button>
-                      <button
-                        onClick={() => {
-                          if (confirm(`Are you sure you want to delete article "${post.title}"?`)) {
-                            onDelete(post.id);
+
+                      {(post.status === 'published' || canDelete) && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleDeleteOrUnpublish(post)}
+                          title={
+                            post.status === 'published'
+                              ? 'Remove from website and move to Draft'
+                              : 'Permanently delete draft'
                           }
-                        }}
-                        className="inline-flex items-center space-x-1 px-2.5 py-1.5 text-rose-600 hover:text-white hover:bg-rose-700 bg-rose-50 dark:bg-rose-950/50 dark:hover:bg-rose-800 rounded-lg text-xs font-bold transition-colors border border-rose-200 dark:border-rose-900/40"
-                      >
-                        <IconTrash className="w-3.5 h-3.5" />
-                        <span>Delete</span>
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-rose-600 hover:text-white hover:bg-rose-700 bg-rose-50 dark:bg-rose-950/50 dark:hover:bg-rose-800 rounded-lg text-xs font-semibold transition-colors border border-rose-200 dark:border-rose-900/40 cursor-pointer disabled:opacity-50"
+                        >
+                          <IconTrash className="w-3.5 h-3.5" />
+                          <span className="hidden sm:inline">
+                            {post.status === 'published' ? 'Remove' : 'Delete'}
+                          </span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
       </div>

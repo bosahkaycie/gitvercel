@@ -8,8 +8,21 @@ interface BlogPostProps {
 }
 
 const BlogPost: React.FC<BlogPostProps> = ({ currentPath }) => {
-  const slug = currentPath.split('/blog/')[1] || '';
-  const { post, loading } = useBlogPost(slug);
+  const slug = (currentPath.split('/blog/')[1] || '').split('?')[0];
+  // Only allow draft preview when explicitly opened from Admin CMS (?preview=1) with an active admin session
+  const allowDraftPreview = useMemo(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const isPreviewParam = params.get('preview') === '1';
+      const hasAdminSession = Boolean(localStorage.getItem('pigl_admin_user'));
+      return isPreviewParam && hasAdminSession;
+    } catch {
+      return false;
+    }
+  }, [currentPath]);
+
+  const { post, loading } = useBlogPost(slug, allowDraftPreview);
   const { posts: allPosts } = useBlogPosts();
   const [scrollProgress, setScrollProgress] = useState(0);
   const [copied, setCopied] = useState(false);
@@ -131,6 +144,13 @@ const BlogPost: React.FC<BlogPostProps> = ({ currentPath }) => {
           style={{ width: `${scrollProgress}%` }}
         />
       </div>
+
+      {/* Admin-only Draft Preview Banner */}
+      {allowDraftPreview && post.status !== 'published' && (
+        <div className="bg-amber-500 text-slate-950 text-xs font-bold py-2 px-4 text-center sticky top-0 z-[55]">
+          ADMIN DRAFT PREVIEW — This article is currently set to {post.status.toUpperCase()} and is hidden from the public website.
+        </div>
+      )}
 
       {/* 1. Header Banner */}
       <section className="relative bg-slate-950 pt-32 pb-16 md:pt-40 md:pb-24 overflow-hidden text-white">

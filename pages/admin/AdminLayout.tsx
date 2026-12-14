@@ -389,6 +389,7 @@ const AdminLayout: React.FC = () => {
           loading={blogsLoading}
           onSave={handleSaveBlogWithLog}
           onDelete={guardSuperAdminDelete(handleDeleteBlogWithLog, 'Delete Blog Post')}
+          canDelete={isSuperAdmin}
           theme={theme}
         />
       );
@@ -551,6 +552,7 @@ const AdminLayout: React.FC = () => {
             loading={blogsLoading}
             onSave={handleSaveBlogWithLog}
             onDelete={guardSuperAdminDelete(handleDeleteBlogWithLog, 'Delete Blog Post')}
+            canDelete={isSuperAdmin}
             theme={theme}
           />
         );
