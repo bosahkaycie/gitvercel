@@ -399,7 +399,7 @@ const AdminSettings: React.FC<AdminSettingsProps> = ({ theme = 'light', initialT
                 </span>
               </div>
               <p className={`text-xs mt-1 leading-relaxed ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                Activate gentle snowfall, twinkling festive lights, and a dismissible seasonal greeting across the public PIGL website. Super Admin control only.
+                Activate falling crystalline snowflakes and an interactive golden reindeer &amp; sleigh (starts in the lower-left and flies to another edge when clicked, never blocking content). Super Admin control only.
               </p>
             </div>
           </div>
