@@ -79,6 +79,14 @@ const AdminSettings: React.FC<AdminSettingsProps> = ({ theme = 'light', initialT
   const [isSettingsPreviewModalOpen, setIsSettingsPreviewModalOpen] = useState(false);
   const [maintenanceNotice, setMaintenanceNotice] = useState<string | null>(null);
 
+  // Christmas Holiday Effects State (Super Admin Only)
+  const [christmasEnabled, setChristmasEnabled] = useState<boolean>(settings.christmas_effects_enabled || false);
+  const [christmasGreeting, setChristmasGreeting] = useState<string>(
+    settings.christmas_greeting_text || "Season's Greetings from PIGL — Merry Christmas & a Prosperous New Year!"
+  );
+  const [isChristmasSaving, setIsChristmasSaving] = useState(false);
+  const [christmasNotice, setChristmasNotice] = useState<string | null>(null);
+
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileSuccessNotice, setProfileSuccessNotice] = useState<string | null>(null);
 
@@ -118,8 +126,47 @@ const AdminSettings: React.FC<AdminSettingsProps> = ({ theme = 'light', initialT
       if (settings.maintenance_bg_type) setMaintenanceBgType(settings.maintenance_bg_type);
       if (settings.maintenance_video_url) setMaintenanceVideoUrl(settings.maintenance_video_url);
       if (settings.maintenance_image_url) setMaintenanceImageUrl(settings.maintenance_image_url);
+      if (settings.christmas_effects_enabled !== undefined) setChristmasEnabled(Boolean(settings.christmas_effects_enabled));
+      if (settings.christmas_greeting_text) setChristmasGreeting(settings.christmas_greeting_text);
     }
   }, [settings]);
+
+  const handleToggleChristmasEffects = async (nextState: boolean) => {
+    setChristmasEnabled(nextState);
+    setIsChristmasSaving(true);
+    try {
+      await saveSettings({
+        christmas_effects_enabled: nextState,
+        christmas_greeting_text: christmasGreeting,
+      });
+      setChristmasNotice(
+        nextState
+          ? '🎄 Christmas Holiday Effects Activated: Snowfall, festive lights, and holiday greeting are now live on the public website!'
+          : '✅ Christmas Holiday Effects Deactivated: Public website has returned to standard mode.'
+      );
+      setTimeout(() => setChristmasNotice(null), 5000);
+    } catch (err: any) {
+      alert(`Error updating Christmas Holiday Effects: ${err.message || 'Unknown error'}`);
+    } finally {
+      setIsChristmasSaving(false);
+    }
+  };
+
+  const handleSaveChristmasGreeting = async () => {
+    setIsChristmasSaving(true);
+    try {
+      await saveSettings({
+        christmas_effects_enabled: christmasEnabled,
+        christmas_greeting_text: christmasGreeting,
+      });
+      setChristmasNotice('✅ Festive greeting message saved.');
+      setTimeout(() => setChristmasNotice(null), 4000);
+    } catch (err: any) {
+      alert(`Error saving greeting: ${err.message || 'Unknown error'}`);
+    } finally {
+      setIsChristmasSaving(false);
+    }
+  };
 
   const handleToggleMaintenanceMode = async (newStatus: boolean) => {
     setMaintenanceMode(newStatus);
@@ -311,6 +358,107 @@ const AdminSettings: React.FC<AdminSettingsProps> = ({ theme = 'light', initialT
               Database & Infra
             </button>
           </div>
+        </div>
+      </div>
+
+      {/* Christmas Holiday Effects Status Notice */}
+      {christmasNotice && (
+        <div className="p-4 rounded-xl text-xs font-bold flex items-center justify-between animate-fadeIn border bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300">
+          <span>{christmasNotice}</span>
+          <button type="button" onClick={() => setChristmasNotice(null)} className="hover:opacity-75 cursor-pointer">✕</button>
+        </div>
+      )}
+
+      {/* Super Admin Christmas Holiday Effects Toggle Card */}
+      <div className={`p-5 rounded-2xl border transition-all ${
+        christmasEnabled
+          ? isDark ? 'bg-emerald-950/25 border-emerald-500/40 shadow-lg shadow-emerald-950/20' : 'bg-emerald-50/70 border-emerald-300 shadow-sm'
+          : isDark ? 'bg-slate-900/60 border-slate-800' : 'bg-white border-slate-200 shadow-xs'
+      }`}>
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-start space-x-3.5">
+            <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
+              christmasEnabled
+                ? 'bg-emerald-500/20 border-emerald-500/40'
+                : isDark ? 'bg-slate-800 border-slate-700' : 'bg-slate-100 border-slate-200'
+            }`}>
+              <span className="text-lg">🎄</span>
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className={`text-sm font-black tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                  Christmas Holiday Effects
+                </h3>
+                <span className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-bold font-mono uppercase tracking-wider flex items-center space-x-1.5 ${
+                  christmasEnabled
+                    ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/40'
+                    : isDark ? 'bg-slate-800 text-slate-400 border border-slate-700' : 'bg-slate-100 text-slate-600 border border-slate-200'
+                }`}>
+                  <span className={`w-2 h-2 rounded-full ${christmasEnabled ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
+                  <span>{christmasEnabled ? 'Active on Live Site' : 'Off'}</span>
+                </span>
+              </div>
+              <p className={`text-xs mt-1 leading-relaxed ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+                Activate gentle snowfall, twinkling festive lights, and a dismissible seasonal greeting across the public PIGL website. Super Admin control only.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0 self-end md:self-center">
+            <a
+              href="/?preview_christmas=true"
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all flex items-center space-x-1.5 shadow-xs ${
+                isDark
+                  ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
+                  : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <IconExternal className="w-3.5 h-3.5" />
+              <span>Preview</span>
+            </a>
+
+            <button
+              type="button"
+              disabled={isChristmasSaving}
+              onClick={() => handleToggleChristmasEffects(!christmasEnabled)}
+              className={`px-4 py-2 rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer disabled:opacity-50 ${
+                christmasEnabled
+                  ? 'bg-rose-600 hover:bg-rose-700 text-white'
+                  : 'bg-emerald-700 hover:bg-emerald-800 text-white'
+              }`}
+            >
+              {isChristmasSaving ? 'Saving...' : christmasEnabled ? 'Deactivate Effects' : 'Activate Effects'}
+            </button>
+          </div>
+        </div>
+
+        {/* Editable Seasonal Greeting Message */}
+        <div className={`mt-4 pt-4 border-t flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 ${
+          isDark ? 'border-slate-800' : 'border-slate-200/80'
+        }`}>
+          <input
+            type="text"
+            value={christmasGreeting}
+            onChange={(e) => setChristmasGreeting(e.target.value)}
+            placeholder="Season's Greetings from PIGL — Merry Christmas & a Prosperous New Year!"
+            className={`flex-1 px-3.5 py-2 rounded-xl border text-xs font-medium focus:outline-none focus:ring-1 focus:ring-emerald-600 ${
+              isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
+            }`}
+          />
+          <button
+            type="button"
+            disabled={isChristmasSaving}
+            onClick={handleSaveChristmasGreeting}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors shrink-0 cursor-pointer disabled:opacity-50 ${
+              isDark
+                ? 'bg-slate-800 border-slate-700 text-emerald-300 hover:bg-slate-700'
+                : 'bg-white border-emerald-300 text-emerald-800 hover:bg-emerald-50'
+            }`}
+          >
+            Save Greeting
+          </button>
         </div>
       </div>
 

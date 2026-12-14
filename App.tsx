@@ -53,6 +53,7 @@ const AdminLayout = lazyWithRetry(() => import('./pages/admin/AdminLayout'));
 const PublicCampaign = lazyWithRetry(() => import('./pages/PublicCampaign'));
 const SearchOverlay = lazyWithRetry(() => import('./components/SearchOverlay'));
 const MaintenanceUpdateScreen = lazyWithRetry(() => import('./components/MaintenanceUpdateScreen'));
+const ChristmasHolidayEffects = lazyWithRetry(() => import('./components/ChristmasHolidayEffects'));
 
 interface ErrorBoundaryProps {
   children: React.ReactNode;
@@ -483,8 +484,17 @@ const App: React.FC = () => {
     }
   };
 
+  const showChristmasEffects =
+    Boolean(settings?.christmas_effects_enabled) ||
+    (typeof window !== 'undefined' && window.location.search.includes('preview_christmas=true'));
+
   return (
     <div className="min-h-screen flex flex-col">
+      {showChristmasEffects && (
+        <Suspense fallback={null}>
+          <ChristmasHolidayEffects greetingText={settings?.christmas_greeting_text} />
+        </Suspense>
+      )}
       <Navbar currentPath={currentPath} onSearchClick={() => setIsSearchOpen(true)} />
       <main className="flex-grow">
         <ErrorBoundary>

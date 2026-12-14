@@ -320,6 +320,8 @@ export interface SiteSettings {
   maintenance_bg_type?: 'video' | 'image';
   maintenance_video_url?: string;
   maintenance_image_url?: string;
+  christmas_effects_enabled?: boolean;
+  christmas_greeting_text?: string;
   updated_at?: string;
 }
 
