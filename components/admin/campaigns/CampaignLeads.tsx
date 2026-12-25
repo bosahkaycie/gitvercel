@@ -48,8 +48,27 @@ export const CampaignLeads: React.FC<CampaignLeadsProps> = ({
   const [newNoteText, setNewNoteText] = useState('');
   const [isUpdating, setIsUpdating] = useState(false);
 
-  const isStudentLead = (sub: CampaignSubmission) =>
-    Boolean(sub.isStudent || sub.formData?.is_student === true || sub.formData?.is_student === 'true' || sub.formData?.isStudent === true);
+  const isStudentLead = (sub: CampaignSubmission) => {
+    if (
+      Boolean(
+        sub.isStudent ||
+        sub.formData?.is_student === true ||
+        sub.formData?.is_student === 'true' ||
+        sub.formData?.isStudent === true ||
+        sub.formData?.isStudent === 'true'
+      )
+    ) {
+      return true;
+    }
+    const email = (sub.visitorEmail || '').toLowerCase();
+    if (email.endsWith('.edu') || email.includes('.edu.')) return true;
+    const text = [
+      sub.visitorCompany || '',
+      String(sub.formData?.role || sub.formData?.job_title || sub.formData?.position || sub.formData?.designation || ''),
+      String(sub.formData?.category || sub.formData?.attendee_type || ''),
+    ].join(' ');
+    return /\b(student|undergraduate|postgraduate|intern|internship|nysc|corps member|university|polytechnic|trainee)\b/i.test(text);
+  };
 
   // Filtered leads
   const filteredSubmissions = submissions.filter(s => {

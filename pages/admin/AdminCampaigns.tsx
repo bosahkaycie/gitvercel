@@ -21,6 +21,8 @@ import {
   IconTrash
 } from '../../components/admin/AdminIcons';
 import { sendCorporateEmail } from '../../lib/email';
+import { uploadMediaFile } from '../../lib/supabase';
+import CampaignContactPickerModal from '../../components/admin/CampaignContactPickerModal';
 
 interface AdminCampaignsProps {
   campaigns: EmailCampaign[];
@@ -133,6 +135,18 @@ const AdminCampaigns: React.FC<AdminCampaignsProps> = ({
   const [previewDevice, setPreviewDevice] = useState<'desktop' | 'mobile'>('desktop');
   const [dispatchingId, setDispatchingId] = useState<string | null>(null);
 
+  // Email Header Banner Controls (Default | Custom Image | No Header)
+  const [headerMode, setHeaderMode] = useState<'default' | 'custom' | 'none'>('default');
+  const [customHeaderUrl, setCustomHeaderUrl] = useState('');
+  const [isUploadingHeader, setIsUploadingHeader] = useState(false);
+  const headerFileInputRef = useRef<HTMLInputElement>(null);
+
+  // Campaign Contact Picker & Student Filter State
+  const [isContactPickerOpen, setIsContactPickerOpen] = useState(false);
+  const [selectedCampaignContacts, setSelectedCampaignContacts] = useState<string[]>([]);
+  const [selectedContactsLabel, setSelectedContactsLabel] = useState('');
+  const [excludeStudentsFromSegment, setExcludeStudentsFromSegment] = useState<boolean>(true);
+
   // Floating Toast State
   const [floatingToast, setFloatingToast] = useState<{
     type: 'success' | 'error' | 'info';
@@ -171,6 +185,13 @@ const AdminCampaigns: React.FC<AdminCampaignsProps> = ({
   const avgOpenRate = totalDelivered > 0 ? Math.round((totalOpened / totalDelivered) * 100) : 62;
   const avgClickRate = totalDelivered > 0 ? Math.round((totalClicked / totalDelivered) * 100) : 24;
 
+  const isStudentContact = (email?: string, company?: string, extra?: string) => {
+    const e = (email || '').toLowerCase();
+    if (e.endsWith('.edu') || e.includes('.edu.')) return true;
+    const text = `${company || ''} ${extra || ''}`;
+    return /\b(student|undergraduate|postgraduate|intern|internship|nysc|corps member|university|polytechnic|trainee)\b/i.test(text);
+  };
+
   const getAudienceEmails = (seg: EmailCampaign['audience_segment'], bccStr?: string): string[] => {
     const emailSet = new Set<string>();
 
@@ -181,27 +202,61 @@ const AdminCampaigns: React.FC<AdminCampaignsProps> = ({
       });
     }
 
+    // If contacts were picked directly from Campaigns via the Contacts picker
+    if (seg === 'custom' && selectedCampaignContacts.length > 0) {
+      selectedCampaignContacts.forEach(e => {
+        const clean = e.trim().toLowerCase();
+        if (clean && clean.includes('@')) emailSet.add(clean);
+      });
+      return Array.from(emailSet);
+    }
+
+    const maybeAdd = (email?: string, company?: string, extra?: string) => {
+      if (!email) return;
+      const clean = email.trim().toLowerCase();
+      if (!clean || !clean.includes('@')) return;
+      if (excludeStudentsFromSegment && isStudentContact(clean, company, extra)) return;
+      emailSet.add(clean);
+    };
+
     if (seg === 'all_subscribers') {
-      subscribers.forEach(s => s.email && emailSet.add(s.email.trim().toLowerCase()));
-      (inquiries || []).forEach(i => i.email && emailSet.add(i.email.trim().toLowerCase()));
-      (vendors || []).forEach(v => {
-        const email = v.contact_email || v.email;
-        if (email) emailSet.add(email.trim().toLowerCase());
-      });
+      subscribers.forEach(s => maybeAdd(s.email, s.company, (s.tags || []).join(' ')));
+      (inquiries || []).forEach(i => maybeAdd(i.email, i.company, i.subject));
+      (vendors || []).forEach(v => maybeAdd(v.contact_email || v.email, v.vendor_legal_name));
     } else if (seg === 'inquiries_leads') {
-      (inquiries || []).forEach(i => i.email && emailSet.add(i.email.trim().toLowerCase()));
+      (inquiries || []).forEach(i => maybeAdd(i.email, i.company, i.subject));
     } else if (seg === 'vendors') {
-      (vendors || []).forEach(v => {
-        const email = v.contact_email || v.email;
-        if (email) emailSet.add(email.trim().toLowerCase());
-      });
+      (vendors || []).forEach(v => maybeAdd(v.contact_email || v.email, v.vendor_legal_name));
     } else if (seg === 'newsletter_only') {
-      subscribers.filter(s => s.source === 'newsletter').forEach(s => s.email && emailSet.add(s.email.trim().toLowerCase()));
+      subscribers
+        .filter(s => s.source === 'newsletter')
+        .forEach(s => maybeAdd(s.email, s.company, (s.tags || []).join(' ')));
     } else {
-      subscribers.forEach(s => s.email && emailSet.add(s.email.trim().toLowerCase()));
+      subscribers.forEach(s => maybeAdd(s.email, s.company, (s.tags || []).join(' ')));
     }
 
     return Array.from(emailSet);
+  };
+
+  const handleHeaderImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsUploadingHeader(true);
+    try {
+      const res = await uploadMediaFile(file, 'media');
+      if (res.error || !res.url) {
+        showToast('error', 'Upload Failed', res.error || 'Could not upload custom header image.');
+        return;
+      }
+      setCustomHeaderUrl(res.url);
+      setHeaderMode('custom');
+      showToast('success', 'Header Uploaded', 'Custom email header image uploaded and applied.');
+    } catch (err: any) {
+      showToast('error', 'Upload Error', err?.message || 'Failed to upload image.');
+    } finally {
+      setIsUploadingHeader(false);
+      if (headerFileInputRef.current) headerFileInputRef.current.value = '';
+    }
   };
 
   const calculateAudienceCount = (seg: EmailCampaign['audience_segment'], bccStr?: string) => {
@@ -241,25 +296,59 @@ const AdminCampaigns: React.FC<AdminCampaignsProps> = ({
   };
 
   const generateStandardHtml = (headline: string, body: string, ctaText: string, ctaUrl: string) => {
-    return `
-<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden;">
-  <div style="background: #022c22; padding: 24px; text-align: center;">
-    <h1 style="color: #ffffff; font-size: 16px; margin: 0; text-transform: uppercase; letter-spacing: 2px;">POLARIS INTEGRATED & GEOSOLUTIONS</h1>
-    <p style="color: #6ee7b7; font-size: 11px; margin: 4px 0 0 0; text-transform: uppercase; font-family: monospace;">Intelligence • Solutions • Engineering</p>
-  </div>
-  <div style="padding: 32px 24px;">
-    <h2 style="color: #0f172a; font-size: 20px; font-weight: bold; margin-top: 0;">${headline || campSubject || 'Engineering Update'}</h2>
-    <div style="color: #334155; font-size: 14px; line-height: 1.6; white-space: pre-line;">${body}</div>
-    <div style="margin-top: 28px; text-align: center;">
-      <a href="${ctaUrl || 'https://polarisigl.com/services'}" style="display: inline-block; background: #047857; color: #ffffff; font-size: 13px; font-weight: bold; padding: 12px 28px; border-radius: 6px; text-decoration: none; text-transform: uppercase; letter-spacing: 0.5px;">${ctaText || 'Explore Solutions'}</a>
-    </div>
-  </div>
-  <div style="background: #f8fafc; padding: 20px 24px; border-top: 1px solid #e2e8f0; text-align: center; font-size: 11px; color: #64748b;">
-    <p style="margin: 0 0 4px 0;"><strong>Polaris Integrated & GeoSolutions Limited (PIGL)</strong></p>
-    <p style="margin: 0;">16 Trans-Amadi Industrial Layout, Port Harcourt, Rivers State, Nigeria.</p>
-    <p style="margin: 8px 0 0 0;"><a href="https://polarisigl.com" style="color: #047857;">polarisigl.com</a> • <a href="mailto:info@polarisigl.com" style="color: #047857;">info@polarisigl.com</a></p>
-  </div>
-</div>`;
+    const headerBlock =
+      headerMode === 'none'
+        ? ''
+        : headerMode === 'custom' && customHeaderUrl.trim()
+        ? `<div style="padding: 0; margin: 0; line-height: 0; background: #0f172a;">
+    <img src="${customHeaderUrl.trim()}" alt="Polaris Integrated & GeoSolutions" width="600" style="display: block; width: 100%; max-width: 600px; height: auto; border: 0;" />
+  </div>`
+        : `<div style="background: linear-gradient(135deg, #022c22 0%, #0f172a 100%); background-color: #022c22; padding: 28px 24px; text-align: center; border-bottom: 3px solid #10b981;">
+    <h1 style="color: #ffffff; font-size: 16px; font-weight: 800; margin: 0; text-transform: uppercase; letter-spacing: 2px;">POLARIS INTEGRATED &amp; GEOSOLUTIONS</h1>
+    <p style="color: #6ee7b7; font-size: 11px; margin: 6px 0 0 0; text-transform: uppercase; letter-spacing: 1.5px; font-family: monospace;">Intelligence &bull; Solutions &bull; Engineering</p>
+  </div>`;
+
+    const hasHtmlTags = /<(p|div|h[1-6]|ul|ol|li|strong|em|br|a|table|img)\b/i.test(body || '');
+    const formattedBody = hasHtmlTags
+      ? body
+      : (body || '')
+          .split(/\n\s*\n/)
+          .map(p => `<p style="margin: 0 0 14px 0; color: #334155; font-size: 14px; line-height: 1.7;">${p.replace(/\n/g, '<br />')}</p>`)
+          .join('');
+
+    const ctaBlock =
+      ctaText && ctaText.trim()
+        ? `<div style="margin-top: 28px; text-align: center;">
+      <a href="${ctaUrl || 'https://polarisigl.com/services'}" style="display: inline-block; background-color: #047857; color: #ffffff; font-size: 13px; font-weight: bold; padding: 13px 30px; border-radius: 6px; text-decoration: none; text-transform: uppercase; letter-spacing: 0.6px;">${ctaText.trim()}</a>
+    </div>`
+        : '';
+
+    return `<!DOCTYPE html>
+<html>
+<body style="margin: 0; padding: 20px 12px; background-color: #f1f5f9; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;">
+  <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width: 600px; margin: 0 auto; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden;">
+    <tr>
+      <td style="padding: 0;">
+        ${headerBlock}
+        <div style="padding: 32px 28px;">
+          ${headline ? `<h2 style="color: #0f172a; font-size: 21px; font-weight: 800; line-height: 1.3; margin: 0 0 18px 0;">${headline}</h2>` : ''}
+          <div style="color: #334155; font-size: 14px; line-height: 1.7;">${formattedBody}</div>
+          ${ctaBlock}
+        </div>
+        <div style="background-color: #f8fafc; padding: 20px 28px; border-top: 1px solid #e2e8f0; text-align: center; font-size: 11px; color: #64748b; line-height: 1.6;">
+          <p style="margin: 0 0 4px 0; color: #0f172a;"><strong>Polaris Integrated &amp; GeoSolutions Limited (PIGL)</strong></p>
+          <p style="margin: 0;">#3 Diamond Close, Castle &amp; Green Estate, Off Eneka Link Road, Port Harcourt, Rivers State, Nigeria.</p>
+          <p style="margin: 8px 0 0 0;">
+            <a href="https://polarisigl.com" style="color: #047857; text-decoration: none; font-weight: 600;">polarisigl.com</a>
+            &nbsp;&bull;&nbsp;
+            <a href="mailto:hello@polarisigl.com" style="color: #047857; text-decoration: none; font-weight: 600;">hello@polarisigl.com</a>
+          </p>
+        </div>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
   };
 
   const handleOpenNewCampaign = () => {
@@ -390,18 +479,23 @@ const AdminCampaigns: React.FC<AdminCampaignsProps> = ({
     );
 
     try {
-      const sendRes = await sendCorporateEmail({
-        to: 'hello@polarisigl.com',
-        bcc: recipientEmails,
-        subject: campSubject,
-        html: finalHtml,
-        text: campBody
-      });
+      // Chunk large recipient lists into safe SMTP BCC batches of 40 so MXroute delivers reliably
+      const batchSize = 40;
+      for (let i = 0; i < recipientEmails.length; i += batchSize) {
+        const batch = recipientEmails.slice(i, i + batchSize);
+        const sendRes = await sendCorporateEmail({
+          to: 'hello@polarisigl.com',
+          bcc: batch,
+          subject: campSubject,
+          html: finalHtml,
+          text: campBody
+        });
 
-      if (!sendRes.success) {
-        setIsDispatchingLive(false);
-        showToast('error', 'Dispatch Failed', sendRes.error || 'SMTP server error. Check email deliverability settings.');
-        return;
+        if (!sendRes.success) {
+          setIsDispatchingLive(false);
+          showToast('error', 'Dispatch Failed', sendRes.error || 'SMTP server error. Check email deliverability settings.');
+          return;
+        }
       }
 
       const campaignPayload: Partial<EmailCampaign> = {
@@ -824,9 +918,19 @@ const AdminCampaigns: React.FC<AdminCampaignsProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
-                      Target Audience Segment
-                    </label>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        Target Audience Segment
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setIsContactPickerOpen(true)}
+                        className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition-colors cursor-pointer"
+                      >
+                        <IconUsers className="w-3 h-3" />
+                        <span>Contacts</span>
+                      </button>
+                    </div>
                     <select
                       value={campAudience}
                       onChange={(e) => setCampAudience(e.target.value as any)}
@@ -836,11 +940,47 @@ const AdminCampaigns: React.FC<AdminCampaignsProps> = ({
                           : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-emerald-600 focus:bg-white'
                       }`}
                     >
-                      <option value="all_subscribers">All Subscribers & Leads ({subscribers.length + inquiries.length + vendors.length})</option>
-                      <option value="inquiries_leads">Inquiries & Prospective Leads ({inquiries.length})</option>
-                      <option value="vendors">Subcontractors & Vendors ({vendors.length})</option>
-                      <option value="newsletter_only">Newsletter Subscribers ({subscribers.length})</option>
+                      {selectedCampaignContacts.length > 0 && (
+                        <option value="custom">
+                          Selected Campaign Contacts ({selectedCampaignContacts.length})
+                        </option>
+                      )}
+                      <option value="all_subscribers">All Subscribers &amp; Leads ({getAudienceEmails('all_subscribers').length})</option>
+                      <option value="inquiries_leads">Inquiries &amp; Prospective Leads ({getAudienceEmails('inquiries_leads').length})</option>
+                      <option value="vendors">Subcontractors &amp; Vendors ({getAudienceEmails('vendors').length})</option>
+                      <option value="newsletter_only">Newsletter Subscribers ({getAudienceEmails('newsletter_only').length})</option>
                     </select>
+
+                    {/* Exclude Students Toggle + Selected Campaign Contacts Badge */}
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                      <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={excludeStudentsFromSegment}
+                          onChange={(e) => setExcludeStudentsFromSegment(e.target.checked)}
+                          className="w-3.5 h-3.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                        />
+                        <span>Exclude Students</span>
+                      </label>
+
+                      {campAudience === 'custom' && selectedCampaignContacts.length > 0 && (
+                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-[10.5px] font-bold text-emerald-700 dark:text-emerald-300">
+                          <span>{selectedContactsLabel || `${selectedCampaignContacts.length} contacts`}</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedCampaignContacts([]);
+                              setSelectedContactsLabel('');
+                              setCampAudience('all_subscribers');
+                            }}
+                            className="hover:text-rose-600 cursor-pointer"
+                            title="Clear selected campaign contacts"
+                          >
+                            &times;
+                          </button>
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   <div>
@@ -862,6 +1002,91 @@ const AdminCampaigns: React.FC<AdminCampaignsProps> = ({
                       <option value="announcement">Corporate Announcement</option>
                     </select>
                   </div>
+                </div>
+
+                {/* Email Header Banner Controls (Default | Custom Designed Image | No Header) */}
+                <div className={`p-4 rounded-xl border space-y-3 ${
+                  isDark ? 'bg-slate-950/40 border-slate-800/80' : 'bg-slate-50 border-slate-200'
+                }`}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                      Email Header Banner
+                    </label>
+                    <div className={`inline-flex p-0.5 rounded-lg border ${
+                      isDark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'
+                    }`}>
+                      {([
+                        { id: 'default', label: 'Default PIGL Header' },
+                        { id: 'custom', label: 'Custom Image' },
+                        { id: 'none', label: 'No Header' },
+                      ] as const).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setHeaderMode(opt.id)}
+                          className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                            headerMode === opt.id
+                              ? 'bg-emerald-600 text-white shadow-2xs'
+                              : isDark ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {headerMode === 'custom' && (
+                    <div className="space-y-2.5">
+                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                        <input
+                          ref={headerFileInputRef}
+                          type="file"
+                          accept="image/*"
+                          onChange={handleHeaderImageUpload}
+                          className="hidden"
+                        />
+                        <button
+                          type="button"
+                          disabled={isUploadingHeader}
+                          onClick={() => headerFileInputRef.current?.click()}
+                          className="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shrink-0 cursor-pointer disabled:opacity-50"
+                        >
+                          {isUploadingHeader ? 'Uploading Banner...' : 'Upload Designed Header'}
+                        </button>
+                        <input
+                          type="url"
+                          value={customHeaderUrl}
+                          onChange={(e) => setCustomHeaderUrl(e.target.value)}
+                          placeholder="Or paste custom header image URL (https://...)"
+                          className={`flex-1 px-3 py-2 rounded-xl text-xs border focus:outline-none ${
+                            isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-900'
+                          }`}
+                        />
+                      </div>
+                      {customHeaderUrl && (
+                        <div className="flex items-center justify-between gap-2 text-[11px] text-emerald-700 dark:text-emerald-400 font-semibold">
+                          <span className="truncate">Active custom header: {customHeaderUrl}</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCustomHeaderUrl('');
+                              setHeaderMode('none');
+                            }}
+                            className="text-rose-600 hover:underline shrink-0 cursor-pointer"
+                          >
+                            Remove Image
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {headerMode === 'none' && (
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Header image removed — the email will open directly with your headline and formatted HTML content.
+                    </p>
+                  )}
                 </div>
 
                 <div>
@@ -1173,6 +1398,19 @@ const AdminCampaigns: React.FC<AdminCampaignsProps> = ({
             </div>
           </div>
 
+          {/* Campaign Contact Picker Modal */}
+          <CampaignContactPickerModal
+            isOpen={isContactPickerOpen}
+            onClose={() => setIsContactPickerOpen(false)}
+            initialSelectedEmails={selectedCampaignContacts}
+            onApplyContacts={(emails, label) => {
+              setSelectedCampaignContacts(emails);
+              setSelectedContactsLabel(label);
+              setCampAudience('custom');
+              showToast('success', 'Contacts Selected', `Loaded ${label} for email dispatch.`);
+            }}
+            theme={theme}
+          />
         </div>
       </div>
     );
