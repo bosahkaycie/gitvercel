@@ -22,7 +22,110 @@ import {
 } from '../../components/admin/AdminIcons';
 import { sendCorporateEmail } from '../../lib/email';
 import { uploadMediaFile } from '../../lib/supabase';
-import CampaignContactPickerModal from '../../components/admin/CampaignContactPickerModal';
+import CampaignContactPickerModal, { PickedContact } from '../../components/admin/CampaignContactPickerModal';
+
+interface RecipientContact {
+  email: string;
+  name?: string;
+  company?: string;
+}
+
+const MERGE_TAG_REGEX = /\{\{\s*(first_name|full_name|company)\s*\}\}/i;
+
+const NAME_TITLES = new Set(['mr', 'mr.', 'mrs', 'mrs.', 'ms', 'ms.', 'miss', 'dr', 'dr.', 'engr', 'engr.', 'prof', 'prof.', 'chief', 'sir', 'lady', 'arc', 'arc.', 'surv', 'surv.']);
+
+function formatDisplayToken(token: string): string {
+  const cleaned = token.replace(/^[^a-zA-Z0-9'-]+|[^a-zA-Z0-9'-]+$/g, '');
+  if (!cleaned) return '';
+  if (cleaned === cleaned.toUpperCase() || cleaned === cleaned.toLowerCase()) {
+    return cleaned.charAt(0).toUpperCase() + cleaned.slice(1).toLowerCase();
+  }
+  return cleaned;
+}
+
+function extractFirstName(fullName?: string, fallback = 'Valued Partner'): string {
+  const raw = (fullName || '').trim();
+  if (!raw || raw.includes('@')) return fallback;
+  const parts = raw.split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return fallback;
+  const firstIdx = parts.length > 1 && NAME_TITLES.has(parts[0].toLowerCase()) ? 1 : 0;
+  const candidate = formatDisplayToken(parts[firstIdx]);
+  return candidate || fallback;
+}
+
+function hasPersonalizationTags(text: string): boolean {
+  return MERGE_TAG_REGEX.test(text || '');
+}
+
+function applyPersonalization(template: string, recipient: RecipientContact, fallbackName = 'Valued Partner'): string {
+  if (!template) return template;
+  const safeFallback = fallbackName.trim() || 'Valued Partner';
+  const firstName = extractFirstName(recipient.name, safeFallback);
+  const fullName =
+    recipient.name && recipient.name.trim() && !recipient.name.includes('@')
+      ? recipient.name.trim()
+      : safeFallback;
+  const company =
+    recipient.company && recipient.company.trim()
+      ? recipient.company.trim()
+      : 'your organization';
+
+  return template
+    .replace(/\{\{\s*first_name\s*\}\}/gi, firstName)
+    .replace(/\{\{\s*full_name\s*\}\}/gi, fullName)
+    .replace(/\{\{\s*company\s*\}\}/gi, company);
+}
+
+function parseManualRecipients(raw: string): RecipientContact[] {
+  if (!raw || !raw.trim()) return [];
+  const map = new Map<string, RecipientContact>();
+
+  // Split by newlines or semicolons first, then handle commas smartly
+  const lines = raw.split(/[\n;]+/);
+  for (const line of lines) {
+    const trimmedLine = line.trim();
+    if (!trimmedLine) continue;
+
+    // Case: "John Doe, john@company.com" (single line with name before comma and email after)
+    const parts = trimmedLine.split(',').map(p => p.trim()).filter(Boolean);
+    if (
+      parts.length === 2 &&
+      !parts[0].includes('@') &&
+      parts[1].includes('@') &&
+      !parts[1].includes('<')
+    ) {
+      const email = parts[1].toLowerCase();
+      if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        map.set(email, { email, name: parts[0].replace(/^["']|["']$/g, '').trim() });
+        continue;
+      }
+    }
+
+    for (const entry of parts) {
+      // Format: Full Name <email@domain.com>
+      const angleMatch = entry.match(/^(.*?)<\s*([^\s@<>]+@[^\s@<>]+\.[^\s@<>]+)\s*>$/);
+      if (angleMatch) {
+        const name = angleMatch[1].replace(/^["']|["']$/g, '').trim();
+        const email = angleMatch[2].trim().toLowerCase();
+        if (!map.has(email) || (!map.get(email)?.name && name)) {
+          map.set(email, { email, name: name || map.get(email)?.name });
+        }
+        continue;
+      }
+
+      // Plain email address
+      const emailMatch = entry.match(/[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+/);
+      if (emailMatch) {
+        const email = emailMatch[0].trim().toLowerCase();
+        if (!map.has(email)) {
+          map.set(email, { email });
+        }
+      }
+    }
+  }
+
+  return Array.from(map.values());
+}
 
 interface AdminCampaignsProps {
   campaigns: EmailCampaign[];
@@ -147,11 +250,18 @@ const AdminCampaigns: React.FC<AdminCampaignsProps> = ({
   const [isUploadingHeader, setIsUploadingHeader] = useState(false);
   const headerFileInputRef = useRef<HTMLInputElement>(null);
 
-  // Campaign Contact Picker & Student Filter State
+  // Campaign Contact Picker, Manual Recipients & Personalization State
   const [isContactPickerOpen, setIsContactPickerOpen] = useState(false);
   const [selectedCampaignContacts, setSelectedCampaignContacts] = useState<string[]>([]);
+  const [selectedCampaignContactsData, setSelectedCampaignContactsData] = useState<PickedContact[]>([]);
   const [selectedContactsLabel, setSelectedContactsLabel] = useState('');
   const [excludeStudentsFromSegment, setExcludeStudentsFromSegment] = useState<boolean>(true);
+  const [manualRecipients, setManualRecipients] = useState<string>('');
+  const [fallbackName, setFallbackName] = useState<string>('Valued Partner');
+  const [dispatchProgress, setDispatchProgress] = useState<string>('');
+  const bodyTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const htmlTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const subjectInputRef = useRef<HTMLInputElement>(null);
 
   // Floating Toast State
   const [floatingToast, setFloatingToast] = useState<{
@@ -198,8 +308,74 @@ const AdminCampaigns: React.FC<AdminCampaignsProps> = ({
     return /\b(student|undergraduate|postgraduate|intern|internship|nysc|corps member|university|polytechnic|trainee)\b/i.test(text);
   };
 
-  const getAudienceEmails = (seg: EmailCampaign['audience_segment'], bccStr?: string): string[] => {
-    const emailSet = new Set<string>();
+  const parsedManualRecipients = parseManualRecipients(manualRecipients);
+
+  const getAudienceRecipients = (
+    seg: EmailCampaign['audience_segment'] | 'manual_only',
+    includeManual = true
+  ): RecipientContact[] => {
+    const map = new Map<string, RecipientContact>();
+
+    const upsert = (email?: string, name?: string, company?: string, extra?: string, skipStudentCheck = false) => {
+      if (!email) return;
+      const clean = email.trim().toLowerCase();
+      if (!clean || !clean.includes('@')) return;
+      if (!skipStudentCheck && excludeStudentsFromSegment && isStudentContact(clean, company, extra)) return;
+      const existing = map.get(clean);
+      const cleanName = (name || '').trim();
+      const cleanCompany = (company || '').trim();
+      if (!existing) {
+        map.set(clean, { email: clean, name: cleanName || undefined, company: cleanCompany || undefined });
+      } else {
+        map.set(clean, {
+          email: clean,
+          name: existing.name || cleanName || undefined,
+          company: existing.company || cleanCompany || undefined,
+        });
+      }
+    };
+
+    if (includeManual) {
+      parsedManualRecipients.forEach((r) => upsert(r.email, r.name, r.company, undefined, true));
+    }
+
+    if (seg === 'manual_only') {
+      return Array.from(map.values());
+    }
+
+    // If contacts were picked directly from Campaigns via the Contacts picker
+    if (seg === 'custom' && selectedCampaignContacts.length > 0) {
+      const dataByEmail = new Map<string, PickedContact>();
+      selectedCampaignContactsData.forEach((c) => dataByEmail.set(c.email.trim().toLowerCase(), c));
+      selectedCampaignContacts.forEach((e) => {
+        const clean = e.trim().toLowerCase();
+        const meta = dataByEmail.get(clean);
+        upsert(clean, meta?.name, meta?.company, undefined, true);
+      });
+      return Array.from(map.values());
+    }
+
+    if (seg === 'all_subscribers') {
+      subscribers.forEach(s => upsert(s.email, s.name, s.company, (s.tags || []).join(' ')));
+      (inquiries || []).forEach(i => upsert(i.email, i.name, i.company, i.subject));
+      (vendors || []).forEach(v => upsert(v.contact_email || v.email, v.contact_name || v.vendor_legal_name, v.vendor_legal_name));
+    } else if (seg === 'inquiries_leads') {
+      (inquiries || []).forEach(i => upsert(i.email, i.name, i.company, i.subject));
+    } else if (seg === 'vendors') {
+      (vendors || []).forEach(v => upsert(v.contact_email || v.email, v.contact_name || v.vendor_legal_name, v.vendor_legal_name));
+    } else if (seg === 'newsletter_only') {
+      subscribers
+        .filter(s => s.source === 'newsletter')
+        .forEach(s => upsert(s.email, s.name, s.company, (s.tags || []).join(' ')));
+    } else if (seg !== 'custom') {
+      subscribers.forEach(s => upsert(s.email, s.name, s.company, (s.tags || []).join(' ')));
+    }
+
+    return Array.from(map.values());
+  };
+
+  const getAudienceEmails = (seg: EmailCampaign['audience_segment'] | 'manual_only', bccStr?: string): string[] => {
+    const emailSet = new Set<string>(getAudienceRecipients(seg, true).map(r => r.email));
 
     if (bccStr) {
       bccStr.split(/[,;\n]/).forEach(e => {
@@ -208,40 +384,57 @@ const AdminCampaigns: React.FC<AdminCampaignsProps> = ({
       });
     }
 
-    // If contacts were picked directly from Campaigns via the Contacts picker
-    if (seg === 'custom' && selectedCampaignContacts.length > 0) {
-      selectedCampaignContacts.forEach(e => {
-        const clean = e.trim().toLowerCase();
-        if (clean && clean.includes('@')) emailSet.add(clean);
-      });
-      return Array.from(emailSet);
-    }
-
-    const maybeAdd = (email?: string, company?: string, extra?: string) => {
-      if (!email) return;
-      const clean = email.trim().toLowerCase();
-      if (!clean || !clean.includes('@')) return;
-      if (excludeStudentsFromSegment && isStudentContact(clean, company, extra)) return;
-      emailSet.add(clean);
-    };
-
-    if (seg === 'all_subscribers') {
-      subscribers.forEach(s => maybeAdd(s.email, s.company, (s.tags || []).join(' ')));
-      (inquiries || []).forEach(i => maybeAdd(i.email, i.company, i.subject));
-      (vendors || []).forEach(v => maybeAdd(v.contact_email || v.email, v.vendor_legal_name));
-    } else if (seg === 'inquiries_leads') {
-      (inquiries || []).forEach(i => maybeAdd(i.email, i.company, i.subject));
-    } else if (seg === 'vendors') {
-      (vendors || []).forEach(v => maybeAdd(v.contact_email || v.email, v.vendor_legal_name));
-    } else if (seg === 'newsletter_only') {
-      subscribers
-        .filter(s => s.source === 'newsletter')
-        .forEach(s => maybeAdd(s.email, s.company, (s.tags || []).join(' ')));
-    } else {
-      subscribers.forEach(s => maybeAdd(s.email, s.company, (s.tags || []).join(' ')));
-    }
-
     return Array.from(emailSet);
+  };
+
+  const insertMergeTag = (tag: string, target: 'body' | 'subject' = 'body') => {
+    if (target === 'subject') {
+      const el = subjectInputRef.current;
+      if (el) {
+        const start = el.selectionStart ?? campSubject.length;
+        const end = el.selectionEnd ?? campSubject.length;
+        const next = campSubject.slice(0, start) + tag + campSubject.slice(end);
+        setCampSubject(next);
+        requestAnimationFrame(() => {
+          el.focus();
+          el.setSelectionRange(start + tag.length, start + tag.length);
+        });
+      } else {
+        setCampSubject((prev) => (prev ? `${prev} ${tag}` : tag));
+      }
+      return;
+    }
+
+    if (editorMode === 'html') {
+      const el = htmlTextareaRef.current;
+      if (el) {
+        const start = el.selectionStart ?? rawHtmlCode.length;
+        const end = el.selectionEnd ?? rawHtmlCode.length;
+        const next = rawHtmlCode.slice(0, start) + tag + rawHtmlCode.slice(end);
+        setRawHtmlCode(next);
+        requestAnimationFrame(() => {
+          el.focus();
+          el.setSelectionRange(start + tag.length, start + tag.length);
+        });
+      } else {
+        setRawHtmlCode((prev) => `${prev}${tag}`);
+      }
+      return;
+    }
+
+    const el = bodyTextareaRef.current;
+    if (el) {
+      const start = el.selectionStart ?? campBody.length;
+      const end = el.selectionEnd ?? campBody.length;
+      const next = campBody.slice(0, start) + tag + campBody.slice(end);
+      setCampBody(next);
+      requestAnimationFrame(() => {
+        el.focus();
+        el.setSelectionRange(start + tag.length, start + tag.length);
+      });
+    } else {
+      setCampBody((prev) => (prev ? `${prev} ${tag}` : `Dear ${tag},\n\n`));
+    }
   };
 
   const handleHeaderImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -265,21 +458,8 @@ const AdminCampaigns: React.FC<AdminCampaignsProps> = ({
     }
   };
 
-  const calculateAudienceCount = (seg: EmailCampaign['audience_segment'], bccStr?: string) => {
-    const emails = getAudienceEmails(seg, bccStr);
-    if (emails.length > 0) return emails.length;
-    switch (seg) {
-      case 'all_subscribers':
-        return subscribers.length + inquiries.length + vendors.length;
-      case 'inquiries_leads':
-        return inquiries.length;
-      case 'vendors':
-        return vendors.length;
-      case 'newsletter_only':
-        return subscribers.filter(s => s.source === 'newsletter').length;
-      default:
-        return subscribers.length;
-    }
+  const calculateAudienceCount = (seg: EmailCampaign['audience_segment'] | 'manual_only', bccStr?: string) => {
+    return getAudienceEmails(seg, bccStr).length;
   };
 
   const handleApplyTemplate = (tId: string) => {
@@ -407,12 +587,30 @@ const AdminCampaigns: React.FC<AdminCampaignsProps> = ({
       ? rawHtmlCode 
       : generateStandardHtml(campHeadline || campSubject, campBody, campCtaText, campCtaUrl);
 
+    const sampleContact: RecipientContact =
+      getAudienceRecipients(campAudience as any, true).find((r) => r.name) || {
+        email: targetEmail,
+        name: fallbackName || 'Valued Partner',
+        company: 'Polaris Integrated & GeoSolutions',
+      };
+    const personalizedSubject = applyPersonalization(
+      campSubject || 'PIGL Campaign Update',
+      sampleContact,
+      fallbackName
+    );
+    const personalizedHtml = applyPersonalization(finalHtml, sampleContact, fallbackName);
+    const personalizedText = applyPersonalization(
+      campBody || 'PIGL Campaign Preview',
+      sampleContact,
+      fallbackName
+    );
+
     try {
       const res = await sendCorporateEmail({
         to: targetEmail,
-        subject: `[TEST PREVIEW] ${campSubject || 'PIGL Campaign Update'}`,
-        html: finalHtml,
-        text: campBody || 'PIGL Campaign Preview'
+        subject: `[TEST PREVIEW] ${personalizedSubject}`,
+        html: personalizedHtml,
+        text: personalizedText
       });
 
       setIsSendingTest(false);
@@ -467,40 +665,139 @@ const AdminCampaigns: React.FC<AdminCampaignsProps> = ({
       return;
     }
 
-    const recipientEmails = getAudienceEmails(campAudience, campBcc);
-    if (recipientEmails.length === 0) {
+    const audienceRecipients = getAudienceRecipients(campAudience as any, true);
+    const internalBccEmails = campBcc
+      .split(/[,;\n]/)
+      .map((e) => e.trim().toLowerCase())
+      .filter((e) => e && e.includes('@'));
+
+    const totalRecipients =
+      audienceRecipients.length > 0
+        ? audienceRecipients
+        : internalBccEmails.map((email) => ({ email }));
+
+    if (totalRecipients.length === 0) {
       showToast(
-        'error', 
-        'No Recipients Found', 
-        'The selected audience segment currently has no subscribers. Add contacts or specify BCC recipient emails to dispatch.'
+        'error',
+        'No Recipients Found',
+        'Add direct recipients, select contacts from a campaign, or choose an audience segment before dispatching.'
       );
       return;
     }
 
+    const usesPersonalization =
+      hasPersonalizationTags(campSubject) || hasPersonalizationTags(finalHtml);
+
     setIsDispatchingLive(true);
+    setDispatchProgress(
+      usesPersonalization ? `Sending 0 / ${totalRecipients.length}...` : 'Dispatching...'
+    );
     showToast(
-      'info', 
-      'Sending Campaign...', 
-      `Dispatching via corporate SMTP to ${recipientEmails.length} recipient${recipientEmails.length > 1 ? 's' : ''}...`
+      'info',
+      usesPersonalization ? 'Sending Personalized Emails...' : 'Sending Campaign...',
+      usesPersonalization
+        ? `Personalizing and dispatching to ${totalRecipients.length} recipient${totalRecipients.length > 1 ? 's' : ''} individually...`
+        : `Dispatching via corporate SMTP to ${totalRecipients.length} recipient${totalRecipients.length > 1 ? 's' : ''}...`
     );
 
     try {
-      // Chunk large recipient lists into safe SMTP BCC batches of 40 so MXroute delivers reliably
-      const batchSize = 40;
-      for (let i = 0; i < recipientEmails.length; i += batchSize) {
-        const batch = recipientEmails.slice(i, i + batchSize);
-        const sendRes = await sendCorporateEmail({
-          to: 'hello@polarisigl.com',
-          bcc: batch,
-          subject: campSubject,
-          html: finalHtml,
-          text: campBody
-        });
+      let deliveredCount = 0;
+      const failedAddresses: string[] = [];
 
-        if (!sendRes.success) {
+      if (usesPersonalization) {
+        // Send individualized personalized emails in small concurrent batches of 3
+        const concurrency = 3;
+        for (let i = 0; i < totalRecipients.length; i += concurrency) {
+          const chunk = totalRecipients.slice(i, i + concurrency);
+          const results = await Promise.all(
+            chunk.map(async (recipient) => {
+              const pSubject = applyPersonalization(campSubject, recipient, fallbackName);
+              const pHtml = applyPersonalization(finalHtml, recipient, fallbackName);
+              const pText = applyPersonalization(campBody, recipient, fallbackName);
+              try {
+                const res = await sendCorporateEmail({
+                  to: recipient.email,
+                  subject: pSubject,
+                  html: pHtml,
+                  text: pText,
+                });
+                return { email: recipient.email, ok: res.success, error: res.error };
+              } catch (err: any) {
+                return { email: recipient.email, ok: false, error: err?.message };
+              }
+            })
+          );
+
+          results.forEach((r) => {
+            if (r.ok) deliveredCount += 1;
+            else failedAddresses.push(r.email);
+          });
+
+          const processed = Math.min(i + chunk.length, totalRecipients.length);
+          setDispatchProgress(`Sending ${processed} / ${totalRecipients.length}...`);
+        }
+
+        // Send a single internal archive copy to BCC addresses (if provided) so archive isn't spammed N times
+        if (internalBccEmails.length > 0 && audienceRecipients.length > 0) {
+          const sample = totalRecipients[0];
+          await sendCorporateEmail({
+            to: 'hello@polarisigl.com',
+            bcc: internalBccEmails,
+            subject: `[ARCHIVE COPY] ${applyPersonalization(campSubject, sample, fallbackName)}`,
+            html: applyPersonalization(finalHtml, sample, fallbackName),
+            text: applyPersonalization(campBody, sample, fallbackName),
+          }).catch(() => {});
+        }
+
+        if (deliveredCount === 0) {
           setIsDispatchingLive(false);
-          showToast('error', 'Dispatch Failed', sendRes.error || 'SMTP server error. Check email deliverability settings.');
+          setDispatchProgress('');
+          showToast(
+            'error',
+            'Dispatch Failed',
+            'SMTP server could not deliver the personalized emails. Please verify your recipients and try again.'
+          );
           return;
+        }
+      } else {
+        const allEmails = Array.from(
+          new Set([...totalRecipients.map((r) => r.email), ...internalBccEmails])
+        );
+        if (allEmails.length === 1) {
+          const sendRes = await sendCorporateEmail({
+            to: allEmails[0],
+            subject: campSubject,
+            html: finalHtml,
+            text: campBody,
+          });
+          if (!sendRes.success) {
+            setIsDispatchingLive(false);
+            setDispatchProgress('');
+            showToast('error', 'Dispatch Failed', sendRes.error || 'SMTP server error.');
+            return;
+          }
+          deliveredCount = 1;
+        } else {
+          // Chunk large recipient lists into safe SMTP BCC batches of 40 so MXroute delivers reliably
+          const batchSize = 40;
+          for (let i = 0; i < allEmails.length; i += batchSize) {
+            const batch = allEmails.slice(i, i + batchSize);
+            const sendRes = await sendCorporateEmail({
+              to: 'hello@polarisigl.com',
+              bcc: batch,
+              subject: campSubject,
+              html: finalHtml,
+              text: campBody,
+            });
+
+            if (!sendRes.success) {
+              setIsDispatchingLive(false);
+              setDispatchProgress('');
+              showToast('error', 'Dispatch Failed', sendRes.error || 'SMTP server error. Check email deliverability settings.');
+              return;
+            }
+            deliveredCount += batch.length;
+          }
         }
       }
 
@@ -510,13 +807,13 @@ const AdminCampaigns: React.FC<AdminCampaignsProps> = ({
         subject: campSubject,
         preheader: campPreheader,
         bcc_recipients: campBcc.trim() || undefined,
-        audience_segment: campAudience,
+        audience_segment: (campAudience as string) === 'manual_only' ? 'custom' : campAudience,
         category: campCategory,
         featured_service_id: selectedServiceId,
         content_html: finalHtml,
         status: 'sent',
-        recipients_count: recipientEmails.length,
-        delivered_count: recipientEmails.length,
+        recipients_count: totalRecipients.length,
+        delivered_count: deliveredCount,
         opened_count: 0,
         clicked_count: 0,
         sent_at: new Date().toISOString()
@@ -524,14 +821,18 @@ const AdminCampaigns: React.FC<AdminCampaignsProps> = ({
 
       await onSaveCampaign(campaignPayload);
       setIsDispatchingLive(false);
+      setDispatchProgress('');
       showToast(
-        'success', 
-        'Email Sent', 
-        `Campaign "${campTitle || campSubject}" successfully delivered to ${recipientEmails.length} recipient${recipientEmails.length > 1 ? 's' : ''}!`
+        'success',
+        usesPersonalization ? 'Personalized Emails Sent' : 'Email Sent',
+        failedAddresses.length > 0
+          ? `Delivered to ${deliveredCount} of ${totalRecipients.length} recipients (${failedAddresses.length} failed).`
+          : `Campaign "${campTitle || campSubject}" successfully delivered to ${deliveredCount} recipient${deliveredCount > 1 ? 's' : ''}!`
       );
       setViewMode('list');
     } catch (err: any) {
       setIsDispatchingLive(false);
+      setDispatchProgress('');
       showToast('error', 'Dispatch Error', err.message || 'An unexpected error occurred during dispatch.');
     }
   };
@@ -596,6 +897,21 @@ const AdminCampaigns: React.FC<AdminCampaignsProps> = ({
     const renderedHtml = editorMode === 'html' && rawHtmlCode.trim() 
       ? rawHtmlCode 
       : generateStandardHtml(campHeadline || campSubject, campBody, campCtaText, campCtaUrl);
+
+    const previewHasTags = hasPersonalizationTags(campSubject) || hasPersonalizationTags(renderedHtml);
+    const activeRecipientsForPreview = getAudienceRecipients(campAudience as any, true);
+    const previewSampleRecipient: RecipientContact =
+      activeRecipientsForPreview.find((r) => r.name && !r.name.includes('@')) || {
+        email: 'chika.okafor@partner.com',
+        name: 'Chika Okafor',
+        company: 'Polaris Partner Ltd',
+      };
+    const previewRenderedHtml = previewHasTags
+      ? applyPersonalization(renderedHtml, previewSampleRecipient, fallbackName)
+      : renderedHtml;
+    const previewRenderedSubject = previewHasTags
+      ? applyPersonalization(campSubject, previewSampleRecipient, fallbackName)
+      : campSubject;
 
     return (
       <div className="space-y-6 animate-fade-in relative">
@@ -817,7 +1133,11 @@ const AdminCampaigns: React.FC<AdminCampaignsProps> = ({
                 ) : (
                   <IconSend className="w-3.5 h-3.5" />
                 )}
-                <span>{isDispatchingLive ? 'Dispatching...' : `Dispatch Campaign (${calculateAudienceCount(campAudience, campBcc)} Recipients)`}</span>
+                <span>
+                  {isDispatchingLive
+                    ? dispatchProgress || 'Dispatching...'
+                    : `Dispatch Campaign (${calculateAudienceCount(campAudience as any, campBcc)} Recipients)`}
+                </span>
               </button>
             </div>
           </div>
@@ -951,10 +1271,13 @@ const AdminCampaigns: React.FC<AdminCampaignsProps> = ({
                           Selected Campaign Contacts ({selectedCampaignContacts.length})
                         </option>
                       )}
-                      <option value="all_subscribers">All Subscribers &amp; Leads ({getAudienceEmails('all_subscribers').length})</option>
-                      <option value="inquiries_leads">Inquiries &amp; Prospective Leads ({getAudienceEmails('inquiries_leads').length})</option>
-                      <option value="vendors">Subcontractors &amp; Vendors ({getAudienceEmails('vendors').length})</option>
-                      <option value="newsletter_only">Newsletter Subscribers ({getAudienceEmails('newsletter_only').length})</option>
+                      <option value="manual_only">
+                        Direct / Manual Recipients Only ({parsedManualRecipients.length})
+                      </option>
+                      <option value="all_subscribers">All Subscribers &amp; Leads ({getAudienceRecipients('all_subscribers', false).length})</option>
+                      <option value="inquiries_leads">Inquiries &amp; Prospective Leads ({getAudienceRecipients('inquiries_leads', false).length})</option>
+                      <option value="vendors">Subcontractors &amp; Vendors ({getAudienceRecipients('vendors', false).length})</option>
+                      <option value="newsletter_only">Newsletter Subscribers ({getAudienceRecipients('newsletter_only', false).length})</option>
                     </select>
 
                     {/* Exclude Students Toggle + Selected Campaign Contacts Badge */}
@@ -976,6 +1299,7 @@ const AdminCampaigns: React.FC<AdminCampaignsProps> = ({
                             type="button"
                             onClick={() => {
                               setSelectedCampaignContacts([]);
+                              setSelectedCampaignContactsData([]);
                               setSelectedContactsLabel('');
                               setCampAudience('all_subscribers');
                             }}
@@ -1008,6 +1332,58 @@ const AdminCampaigns: React.FC<AdminCampaignsProps> = ({
                       <option value="announcement">Corporate Announcement</option>
                     </select>
                   </div>
+                </div>
+
+                {/* Direct / Manual Recipients Input (Send without needing a campaign or lead list) */}
+                <div className={`p-4 rounded-xl border space-y-2 ${
+                  isDark ? 'bg-slate-950/40 border-slate-800/80' : 'bg-slate-50 border-slate-200'
+                }`}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                        Direct Recipients (Manual Input)
+                      </label>
+                      {parsedManualRecipients.length > 0 && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                          {parsedManualRecipients.length} ready
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {parsedManualRecipients.length > 0 && (campAudience as string) !== 'manual_only' && (
+                        <button
+                          type="button"
+                          onClick={() => setCampAudience('manual_only' as any)}
+                          className="px-2 py-0.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[10.5px] font-bold cursor-pointer transition-colors"
+                        >
+                          Send to Manual List Only
+                        </button>
+                      )}
+                      {manualRecipients.trim() && (
+                        <button
+                          type="button"
+                          onClick={() => setManualRecipients('')}
+                          className="text-[10.5px] font-semibold text-rose-500 hover:underline cursor-pointer"
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <textarea
+                    rows={2}
+                    value={manualRecipients}
+                    onChange={(e) => setManualRecipients(e.target.value)}
+                    placeholder="Type or paste emails directly (comma or newline separated), e.g.&#10;Chika Okafor <chika@company.com>, john@client.com"
+                    className={`w-full px-3.5 py-2 rounded-xl text-xs border focus:outline-none transition-colors leading-relaxed ${
+                      isDark
+                        ? 'bg-slate-950 border-slate-800 text-white focus:border-emerald-500 placeholder:text-slate-500'
+                        : 'bg-white border-slate-200 text-slate-900 focus:border-emerald-600 placeholder:text-slate-400'
+                    }`}
+                  />
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Add manual recipients directly without selecting from any campaign or lead list. Include names as <code className="font-mono text-emerald-700 dark:text-emerald-400">Jane Doe &lt;jane@company.com&gt;</code> for automatic <code className="font-mono text-emerald-700 dark:text-emerald-400">{'{{first_name}}'}</code> personalization.
+                  </p>
                 </div>
 
                 {/* Email Header Banner Controls (Default | Custom Designed Image | No Header) */}
@@ -1096,10 +1472,21 @@ const AdminCampaigns: React.FC<AdminCampaignsProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
-                    Email Subject Line *
-                  </label>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      Email Subject Line *
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => insertMergeTag('{{first_name}}', 'subject')}
+                      className="px-2 py-0.5 rounded-md text-[10.5px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 cursor-pointer transition-colors"
+                      title="Insert recipient's first name into the subject line"
+                    >
+                      + {'{{first_name}}'}
+                    </button>
+                  </div>
                   <input
+                    ref={subjectInputRef}
                     type="text"
                     required
                     value={campSubject}
@@ -1206,6 +1593,65 @@ const AdminCampaigns: React.FC<AdminCampaignsProps> = ({
                     </span>
                   </div>
 
+                  {/* Personalization Merge Tags Bar */}
+                  <div className={`mb-4 p-3 rounded-xl border flex flex-wrap items-center justify-between gap-2.5 ${
+                    isDark ? 'bg-slate-950/60 border-slate-800' : 'bg-emerald-50/50 border-emerald-200/80'
+                  }`}>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mr-1">
+                        Insert Name Tag:
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => insertMergeTag('{{first_name}}', 'body')}
+                        className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs cursor-pointer transition-colors"
+                        title="Automatically replaced with each recipient's first name"
+                      >
+                        + First Name
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => insertMergeTag('{{full_name}}', 'body')}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition-colors ${
+                          isDark
+                            ? 'bg-slate-900 border-slate-700 text-emerald-300 hover:bg-slate-800'
+                            : 'bg-white border-emerald-300 text-emerald-800 hover:bg-emerald-50'
+                        }`}
+                        title="Automatically replaced with each recipient's full name"
+                      >
+                        + Full Name
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => insertMergeTag('{{company}}', 'body')}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition-colors ${
+                          isDark
+                            ? 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800'
+                            : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                        }`}
+                        title="Automatically replaced with each recipient's company name"
+                      >
+                        + Company
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10.5px] font-semibold text-slate-500 dark:text-slate-400">Fallback:</span>
+                      <input
+                        type="text"
+                        value={fallbackName}
+                        onChange={(e) => setFallbackName(e.target.value)}
+                        placeholder="Valued Partner"
+                        className={`w-32 px-2 py-1 rounded-lg text-[11px] border focus:outline-none ${
+                          isDark
+                            ? 'bg-slate-900 border-slate-700 text-white focus:border-emerald-500'
+                            : 'bg-white border-slate-300 text-slate-800 focus:border-emerald-600'
+                        }`}
+                        title="Used when a recipient does not have a name on file"
+                      />
+                    </div>
+                  </div>
+
                   {editorMode === 'visual' ? (
                     <div className="space-y-4">
                       <div>
@@ -1230,10 +1676,11 @@ const AdminCampaigns: React.FC<AdminCampaignsProps> = ({
                           Main Content Body
                         </label>
                         <textarea
+                          ref={bodyTextareaRef}
                           rows={8}
                           value={campBody}
                           onChange={(e) => setCampBody(e.target.value)}
-                          placeholder="Write your email body copy..."
+                          placeholder="e.g. Dear {{first_name}},&#10;&#10;Write your email body copy..."
                           className={`w-full px-3.5 py-2.5 rounded-xl text-sm border focus:outline-none transition-colors leading-relaxed ${
                             isDark 
                               ? 'bg-slate-950 border-slate-800 text-white focus:border-emerald-500' 
@@ -1288,6 +1735,7 @@ const AdminCampaigns: React.FC<AdminCampaignsProps> = ({
                         <span>{rawHtmlCode.length} characters • Visualized on the right</span>
                       </div>
                       <textarea
+                        ref={htmlTextareaRef}
                         rows={18}
                         value={rawHtmlCode}
                         onChange={(e) => setRawHtmlCode(e.target.value)}
@@ -1366,11 +1814,18 @@ const AdminCampaigns: React.FC<AdminCampaignsProps> = ({
                     <span className="text-[10px] text-slate-400">client_preview.html</span>
                   </div>
                   <div className="truncate">
-                    <strong className={isDark ? 'text-slate-300' : 'text-slate-700'}>Subject:</strong> {campSubject || 'No subject entered'}
+                    <strong className={isDark ? 'text-slate-300' : 'text-slate-700'}>Subject:</strong> {previewRenderedSubject || 'No subject entered'}
                   </div>
                   <div className="truncate text-[10px] text-slate-400">
                     <strong>From:</strong> Polaris Integrated & GeoSolutions &lt;newsletter@polarisigl.com&gt;
                   </div>
+                  {previewHasTags && (
+                    <div className="mt-1 px-2 py-1 rounded-md bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-[10px] font-sans font-semibold flex items-center justify-between gap-2">
+                      <span>
+                        Personalized preview: <strong>{previewSampleRecipient.name || fallbackName}</strong> (each recipient receives their own name)
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 {/* Rendering Canvas */}
@@ -1383,7 +1838,7 @@ const AdminCampaigns: React.FC<AdminCampaignsProps> = ({
                         className={`bg-white rounded-lg shadow-sm border border-slate-200 overflow-hidden transition-all duration-300 ${
                           previewDevice === 'mobile' ? 'max-w-[375px] w-full text-xs' : 'w-full'
                         }`}
-                        dangerouslySetInnerHTML={{ __html: renderedHtml }}
+                        dangerouslySetInnerHTML={{ __html: previewRenderedHtml }}
                       />
                     </div>
                   ) : (
@@ -1409,8 +1864,9 @@ const AdminCampaigns: React.FC<AdminCampaignsProps> = ({
             isOpen={isContactPickerOpen}
             onClose={() => setIsContactPickerOpen(false)}
             initialSelectedEmails={selectedCampaignContacts}
-            onApplyContacts={(emails, label) => {
+            onApplyContacts={(emails, label, contacts) => {
               setSelectedCampaignContacts(emails);
+              setSelectedCampaignContactsData(contacts || []);
               setSelectedContactsLabel(label);
               setCampAudience('custom');
               showToast('success', 'Contacts Selected', `Loaded ${label} for email dispatch.`);

@@ -16,7 +16,7 @@ interface CampaignContactPickerModalProps {
   isOpen: boolean;
   onClose: () => void;
   initialSelectedEmails?: string[];
-  onApplyContacts: (emails: string[], summaryLabel: string) => void;
+  onApplyContacts: (emails: string[], summaryLabel: string, contacts?: PickedContact[]) => void;
   theme?: 'light' | 'dark';
 }
 
@@ -89,7 +89,7 @@ export const CampaignContactPickerModal: React.FC<CampaignContactPickerModalProp
             if (!email || !email.includes('@')) return;
             gathered.push({
               email,
-              name: (sub.visitorName || '').trim() || email.split('@')[0],
+              name: (sub.visitorName || '').trim(),
               company: (sub.visitorCompany || '').trim(),
               campaignId: camp.id,
               campaignName: camp.title || camp.name || 'Campaign',
@@ -162,6 +162,30 @@ export const CampaignContactPickerModal: React.FC<CampaignContactPickerModalProp
 
   const handleApply = () => {
     const finalList = Array.from(selectedEmails);
+    const contactMap = new Map<string, PickedContact>();
+    for (const c of allContacts) {
+      if (!selectedEmails.has(c.email)) continue;
+      const existing = contactMap.get(c.email);
+      if (!existing || (!existing.name && c.name) || (!existing.company && c.company)) {
+        contactMap.set(c.email, {
+          ...c,
+          name: c.name || existing?.name || '',
+          company: c.company || existing?.company || '',
+        });
+      }
+    }
+    const pickedContacts: PickedContact[] = finalList.map(
+      (email) =>
+        contactMap.get(email) || {
+          email,
+          name: '',
+          company: '',
+          campaignId: '',
+          campaignName: 'Campaign',
+          isStudent: false,
+        }
+    );
+
     const campName =
       campaignFilter === 'all'
         ? 'All Campaigns'
@@ -169,7 +193,7 @@ export const CampaignContactPickerModal: React.FC<CampaignContactPickerModalProp
     const label = `${finalList.length} contact${finalList.length === 1 ? '' : 's'} (${campName}${
       excludeStudents ? ', students excluded' : ''
     })`;
-    onApplyContacts(finalList, label);
+    onApplyContacts(finalList, label, pickedContacts);
     onClose();
   };
 
@@ -329,7 +353,7 @@ export const CampaignContactPickerModal: React.FC<CampaignContactPickerModalProp
                     />
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold truncate">{c.name}</span>
+                        <span className="text-xs font-bold truncate">{c.name || c.email.split('@')[0]}</span>
                         {c.isStudent && (
                           <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
                             Student
