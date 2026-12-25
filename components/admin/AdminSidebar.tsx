@@ -153,6 +153,7 @@ const AdminSidebar: React.FC<AdminSidebarProps> = ({
       id: 'marketing',
       title: 'Marketing & Communications',
       items: [
+        { id: 'compose-email', label: 'Create Email', Icon: IconPlus },
         { id: 'testimonials', label: 'Client Testimonials', Icon: IconPartners },
         { id: 'campaigns', label: 'Newsletter and subscriptions', Icon: IconMail }
       ]
@@ -209,6 +210,7 @@ const AdminSidebar: React.FC<AdminSidebarProps> = ({
     'social-links',
     'blog',
     'media',
+    'compose-email',
     'testimonials',
     'campaigns'
   ]);

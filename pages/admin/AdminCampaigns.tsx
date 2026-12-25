@@ -36,6 +36,7 @@ interface AdminCampaignsProps {
   onDeleteCampaign: (id: string) => Promise<{ success: boolean; error?: string }>;
   onAddSubscriber: (sub: Partial<EmailSubscriber>) => Promise<{ success: boolean; error?: string }>;
   onDeleteSubscriber: (id: string) => Promise<{ success: boolean; error?: string }>;
+  initialViewMode?: 'list' | 'editor';
   theme?: 'light' | 'dark';
 }
 
@@ -106,12 +107,17 @@ const AdminCampaigns: React.FC<AdminCampaignsProps> = ({
   onDeleteCampaign,
   onAddSubscriber,
   onDeleteSubscriber,
+  initialViewMode = 'list',
   theme = 'light'
 }) => {
   const isDark = theme === 'dark';
 
   // Navigation View: 'list' (all campaigns & stats) or 'editor' (full-page dedicated campaign studio)
-  const [viewMode, setViewMode] = useState<'list' | 'editor'>('list');
+  const [viewMode, setViewMode] = useState<'list' | 'editor'>(initialViewMode);
+
+  useEffect(() => {
+    setViewMode(initialViewMode);
+  }, [initialViewMode]);
   const [activeSubTab, setActiveSubTab] = useState<'campaigns' | 'subscribers'>('campaigns');
   const [searchQuery, setSearchQuery] = useState('');
   

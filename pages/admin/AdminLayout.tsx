@@ -110,6 +110,7 @@ const AdminLayout: React.FC = () => {
     'social-links',
     'blog',
     'media',
+    'compose-email',
     'testimonials',
     'campaigns',
     'profile'
@@ -417,6 +418,7 @@ const AdminLayout: React.FC = () => {
             theme={theme}
           />
         );
+      case 'compose-email':
       case 'campaigns':
         return (
           <AdminCampaigns
@@ -431,6 +433,7 @@ const AdminLayout: React.FC = () => {
             onDeleteCampaign={deleteCampaign}
             onAddSubscriber={addSubscriber}
             onDeleteSubscriber={deleteSubscriber}
+            initialViewMode={currentTab === 'compose-email' ? 'editor' : 'list'}
             theme={theme}
           />
         );
@@ -800,6 +803,11 @@ const AdminLayout: React.FC = () => {
       group: 'Marketing & Communications',
       title: 'Client Testimonials',
       description: 'Manage verified client commendations and industry feedback.'
+    },
+    'compose-email': {
+      group: 'Marketing & Communications',
+      title: 'Create Email',
+      description: 'Compose HTML-formatted corporate emails with custom headers, campaign contacts, and student filtering.'
     },
     campaigns: {
       group: 'Marketing & Communications',
